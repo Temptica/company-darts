@@ -112,6 +112,15 @@ You should see `subscribed to board …`. After a game you should see
 
 ## Updating the code later
 
+**This happens automatically.** Every 10 minutes the collector checks GitHub for new commits. If
+`stats/` changed, it pulls, runs the tests and restarts itself on the new code (you'll see
+`update: … restarting` in `journalctl -u teal-darts-collector`). If the tests fail on the new
+code, it goes back to the previous version and keeps running. Local `players.json` edits are kept.
+Set `AUTO_UPDATE_MINUTES=0` in `.env` to turn it off.
+
+Two cases still need a manual run of `bash deploy/install-service.sh`: a change to the service
+template (the log says so) or a Node upgrade. To update by hand right away:
+
 ```bash
 cd /opt/company-darts/stats
 bash deploy/update.sh

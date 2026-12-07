@@ -29,6 +29,7 @@ export const config = {
   apiUrl: env('AUTODARTS_API_URL', 'https://api.autodarts.com'),
   wsUrl: env('AUTODARTS_WS_URL', 'https://play.ws.autodarts.com/ms/v0'), // + /tickets, then wss …/subscribe?code=
   pollMinutes: Number(env('POLL_MINUTES', '15')),
+  autoUpdateMinutes: Number(env('AUTO_UPDATE_MINUTES', '10')), // 0 = off; see src/selfupdate.js
   dataDir: path.resolve(ROOT, env('DATA_DIR', 'data')),
   siteDir: path.resolve(ROOT, env('SITE_DIR', 'site')),
   playersFile: path.resolve(ROOT, env('PLAYERS_FILE', 'players.json')),

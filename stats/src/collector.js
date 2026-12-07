@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { config, requireCredentials, ROOT } from './config.js';
 import { AutodartsClient, subscribeMatch, extractMatchList } from './autodarts.js';
 import { fetchAndStore, hasMatch } from './store.js';
+import { startAutoUpdate } from './selfupdate.js';
 
 requireCredentials();
 const client = new AutodartsClient();
@@ -96,3 +97,4 @@ connect();
 poll();
 publish(); // catch up on anything stored while the service was down (no-op if unchanged)
 setInterval(poll, config.pollMinutes * 60 * 1000);
+startAutoUpdate({ minutes: config.autoUpdateMinutes, log, isBusy: () => publishing });

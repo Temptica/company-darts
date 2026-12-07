@@ -97,7 +97,9 @@ npm test
    `journalctl -u teal-darts-collector -f`.
    The collector also publishes once at startup, so matches stored while it was down are not missed.
    `bash publish.sh` still works for a manual update, for example after you edit `players.json`.
-8. **Update the code later:** `bash deploy/update.sh` (git pull, `npm install`, refresh the service, restart).
+8. **Updates are automatic:** every 10 minutes (`AUTO_UPDATE_MINUTES`) the collector checks GitHub; if `stats/` changed
+   it pulls, runs the tests and restarts on the new code. Failing tests = it stays on the old version.
+   By hand: `bash deploy/update.sh` (git pull, `npm install`, refresh the service, restart).
 
 ## Players and privacy (`players.json`)
 
@@ -146,6 +148,7 @@ and connects to `wss://play.ws.autodarts.com/ms/v0/subscribe?code=…`.
 |---|---|
 | `src/autodarts.js` | Login, REST and websocket client |
 | `src/collector.js` | Long-running service: board events + history poll every 15 minutes; stores each finished match and runs `publish.sh` |
+| `src/selfupdate.js` | Auto-update: checks GitHub for new commits, pulls, tests, restarts |
 | `src/normalize.js` | Autodarts JSON → internal format (the only file tied to Autodarts field names) |
 | `src/stats.js` | All stats calculations per game type (X01, Cricket, Bermuda); pure and unit-tested |
 | `src/build.js` | Writes `site/stats.json` |
