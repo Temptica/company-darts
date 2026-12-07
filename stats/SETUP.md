@@ -118,8 +118,20 @@ bash deploy/update.sh
 ```
 
 This pulls the latest code, runs `npm install`, updates the service and restarts the collector.
-Run it as your normal user (no `sudo` in front). It shows what changed and stops with a hint if
-`git pull` fails, for example because `players.json` was edited on the laptop.
+Run it as your normal user (no `sudo` in front). It shows what changed. Local edits to
+`players.json` are kept.
+
+To save `players.json` edits in the repo, commit and push them from the laptop (the deploy key
+from step 3 has write access; the first time, switch the remote to SSH):
+
+```bash
+cd /opt/company-darts
+git remote set-url origin git@github.com:Temptica/company-darts.git   # once
+git add stats/players.json && git commit -m "Update players" && git pull --rebase && git push
+```
+
+The repo is public: everything in `players.json` (names, aliases, user IDs, who is hidden) can be
+seen by anyone. Use first names or nicknames.
 
 ---
 

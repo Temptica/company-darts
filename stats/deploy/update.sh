@@ -30,8 +30,10 @@ main() {
 
   echo "Pulling latest code ($branch)..."
   before="$(git -C "$repo_dir" rev-parse HEAD)"
-  git -C "$repo_dir" pull --ff-only || fail "git pull failed. If it mentions local changes (e.g. players.json),
-  see them with:  git -C $repo_dir status"
+  # --autostash keeps local edits (e.g. players.json) and puts them back after the pull;
+  # --rebase keeps local commits that weren't pushed yet on top of the new code.
+  git -C "$repo_dir" pull --rebase --autostash || fail "git pull failed. See what's going on with:
+  git -C $repo_dir status"
   after="$(git -C "$repo_dir" rev-parse HEAD)"
 
   if [ "$before" = "$after" ]; then
