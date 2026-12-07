@@ -23,6 +23,11 @@ main() {
   [ -n "$branch" ] || fail "the repo is not on a branch (detached HEAD). Fix with:
   cd $repo_dir && git fetch && git checkout -B main origin/main"
 
+  # Files that get changed on the laptop without anyone meaning to (npm rewrites the lock file, the
+  # service template used to be edited by hand). Their local changes are never needed: the real
+  # service file lives in /etc/systemd/system. Drop them so they don't block the pull.
+  git -C "$app_dir" checkout -- package-lock.json deploy/teal-darts-collector.service 2>/dev/null || true
+
   echo "Pulling latest code ($branch)..."
   before="$(git -C "$repo_dir" rev-parse HEAD)"
   git -C "$repo_dir" pull --ff-only || fail "git pull failed. If it mentions local changes (e.g. players.json),
