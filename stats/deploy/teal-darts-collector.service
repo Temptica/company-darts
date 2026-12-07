@@ -5,9 +5,9 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-# Adjust user and path to where you cloned the repo.
+# Adjust user and path to where you cloned the repo (this app lives in its stats/ folder).
 User=darts
-WorkingDirectory=/opt/teal-darts-stats
+WorkingDirectory=/opt/company-darts/stats
 ExecStart=/usr/bin/env node src/collector.js
 Restart=always
 RestartSec=10

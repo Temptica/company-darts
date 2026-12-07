@@ -1,0 +1,126 @@
+# Teal Darts Stats 🎯
+
+Leaderboard and player stats for the office Autodarts board, published to GitHub Pages.
+
+```
+Autodarts cloud ──websocket──> collector (darts laptop, systemd)
+                                  │ when a match ends: fetch the full match
+                                  ▼
+                           data/matches/*.json   (stays on the laptop)
+                                  │ right after each new match, the collector runs publish.sh:
+                                  ▼
+                           site/stats.json ──> gh-pages branch ──> GitHub Pages
+```
+
+The site updates **after every finished match**. Nothing runs on a timer. If a publish fails
+(for example, no network), the collector retries every 5 minutes until it succeeds.
+
+Each game type has its own leaderboard, Elo rating, records, head-to-head and player stats.
+The site has tabs for the game type and for "All time" / "Last 30 days".
+
+| Game | Stats |
+|---|---|
+| **X01** | win %, 3-dart average, first-9 average, checkout % (checkouts ÷ darts thrown with a double finish on), highest checkout, best 501 leg, 180s/140+/100+ |
+| **Cricket** | win %, leg %, marks per round (MPR), 5+/7+/9-mark rounds, triples, bull marks, best match MPR |
+| **Bermuda** | win %, average and best final score, hit % (darts on the round's target), halvings per game, best round |
+
+Other game types (Shanghai, ATC, …) are stored and appear in a player's total match count, but don't get their own tab.
+
+**Bermuda rules used:** 12, 13, 14, any double, 15, 16, 17, any triple, 18, 19, 20, 25 (any bull),
+bullseye. Hits add their value, and a round without a hit halves the score. If Autodarts includes its
+own final scores in the match data, those are used for the score instead. If your Bermuda
+setup uses different rounds, change `BERMUDA_TARGETS` in `src/stats.js`.
+
+The pipeline needs Node ≥ 20 and has a single dependency (`ws`).
+
+## Try it locally (no board needed)
+
+```bash
+cd stats
+npm install
+npm run sample            # 200 fake X01/Cricket/Bermuda matches into data-sample/
+npm run build -- data-sample
+npm run serve             # http://localhost:8080
+npm test
+```
+
+## Set up on the darts laptop
+
+1. **Install Node 20+.** Ubuntu's own package is often too old, so use NodeSource or `nvm`:
+   ```bash
+   curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs
+   ```
+2. **Get the code:** `sudo git clone https://github.com/Temptica/company-darts.git /opt/company-darts && sudo chown -R darts /opt/company-darts` (use the same user as `User=` in the service file). This app is in `/opt/company-darts/stats`. Run `cd /opt/company-darts/stats && npm install`. If you clone somewhere else, adjust `WorkingDirectory` in `deploy/`. All commands below run from the `stats/` folder.
+3. **Configure:** `cp .env.example .env` and fill in the office Autodarts login, the board ID and `PAGES_REPO`.
+4. **Step 1, check the API first.** The Autodarts API is not officially documented, so check it:
+   ```bash
+   npm run probe
+   ```
+   This logs in, saves your match history and one full match to `data/probe/`, and then
+   logs every live board event. **Play a short game while it runs**, then press Ctrl+C.
+   Check that:
+   - `data/probe/match.json` has players, legs/games, turns and throws. `src/normalize.js` reads these.
+     If the field names differ, only that file needs changes.
+   - `data/probe/ws-log.jsonl` shows a board event when the match starts and finishes. `src/collector.js` reacts to `event: "start" | "finish"`.
+   - Also run the probe during a **Cricket** and a **Bermuda** game. Check the `variant` name and whether the
+     match has final `scores`.
+5. **Import history:** `npm run backfill`
+6. **GitHub Pages**
+   - Create a repo; this code can live on `main`. Add a **deploy key with write access**
+     (Settings → Deploy keys) whose private key is on the laptop (`~/.ssh/`).
+   - Run `bash publish.sh` once. That creates the `gh-pages` branch.
+   - Repo Settings → Pages → Source: *Deploy from branch* → `gh-pages` / root.
+7. **Run it permanently:**
+   ```bash
+   sudo cp deploy/teal-darts-collector.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now teal-darts-collector
+   journalctl -u teal-darts-collector -f      # watch it store matches and publish
+   ```
+   The collector also publishes once at startup, so matches stored while it was down are not missed.
+   `bash publish.sh` still works for a manual update, for example after you edit `players.json`.
+
+## Players and privacy (`players.json`)
+
+The site is **public**. Agree with the team on what gets shown.
+
+```jsonc
+// (comments only for explanation here; the real file is plain JSON)
+{
+  "minMatchesForRanking": 3,          // fewer matches = shown as "not ranked yet"
+  "guestMinMatches": 3,               // account-less names below this count are shown as "Visitor"
+  "publishUnconfiguredAccounts": true,// false = only players listed below are shown by name
+  "players": [
+    { "id": "nicolas", "name": "Nicolas", "userIds": ["<autodarts user id>"],
+      "aliases": ["Nico", "NV"], "hidden": false }
+  ]
+}
+```
+
+- `userIds` + `aliases` merge one person's account and their fixed-name games into one player.
+- `hidden: true` keeps a person out of the leaderboard and shows them as "Anonymous" everywhere.
+- One-off visitors never show by name.
+- Raw match data never leaves the laptop. Only the computed `stats.json` is published.
+
+User IDs are in `data/matches/*.json` (`players[].userId`).
+
+## Login problems
+
+The login uses a Keycloak password grant on `login.autodarts.io`. If `npm run probe` fails
+with *unauthorized_client* or *invalid_client*, the default client (`autodarts-play`) does
+not allow password logins. In that case, set `AUTODARTS_CLIENT_ID` (and `AUTODARTS_CLIENT_SECRET`)
+to a client that does. Community tools such as *darts-caller* use their own client for this.
+You can also ask Autodarts support (or their Discord) for API access.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `src/autodarts.js` | Login, REST and websocket client |
+| `src/collector.js` | Long-running service: board events + history poll every 15 minutes; stores each finished match and runs `publish.sh` |
+| `src/normalize.js` | Autodarts JSON → internal format (the only file tied to Autodarts field names) |
+| `src/stats.js` | All stats calculations per game type (X01, Cricket, Bermuda); pure and unit-tested |
+| `src/build.js` | Writes `site/stats.json` |
+| `site/` | Static website (plain HTML/JS/CSS) |
+| `publish.sh` | Build + force-push `site/` to `gh-pages` if anything changed |
+| `deploy/` | systemd units |
