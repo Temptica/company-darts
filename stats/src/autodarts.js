@@ -1,6 +1,8 @@
 // Minimal client for the (unofficial) Autodarts cloud API.
-// Endpoints and message shapes follow what community tools use; run `npm run probe`
-// on the real board first to confirm them (see README, "Step 1").
+// Login and websocket follow what the Autodarts web app (play.autodarts.com) does:
+//   POST {authUrl}/login {username, password, client_id} -> access/refresh token
+//   POST {wsUrl}/tickets (Bearer) -> { code }, then connect wss://…/subscribe?code=…
+// Run `npm run probe` on the real board first to confirm everything (README, "Step 1").
 import WebSocket from 'ws';
 import { config } from './config.js';
 
@@ -12,30 +14,43 @@ export class AutodartsClient {
     this.expiresAt = 0;
   }
 
-  async #tokenRequest(params) {
-    const body = new URLSearchParams({ client_id: this.cfg.clientId, ...params });
-    if (this.cfg.clientSecret) body.set('client_secret', this.cfg.clientSecret);
-    const res = await fetch(this.cfg.authUrl, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body,
-    });
-    if (!res.ok) throw new Error(`Login failed (${res.status}): ${await res.text()}`);
+  async #tokenRequest(pathname, body) {
+    const url = this.cfg.authUrl + pathname;
+    let res;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ...body, client_id: this.cfg.clientId }),
+      });
+    } catch (e) {
+      throw new Error(`Could not reach ${url}: ${e.cause?.code ?? e.message}`);
+    }
+    if (!res.ok) {
+      const text = await res.text();
+      let reason = text.slice(0, 300);
+      try {
+        const j = JSON.parse(text);
+        reason = j.error?.message ?? j.error_description ?? j.message ?? (typeof j.error === 'string' ? j.error : reason);
+      } catch { /* not JSON, e.g. a Cloudflare error page */ }
+      throw new Error(`Login failed at ${url} (HTTP ${res.status}): ${reason}`);
+    }
     const j = await res.json();
-    this.token = j.access_token;
-    this.refreshToken = j.refresh_token;
-    this.expiresAt = Date.now() + (j.expires_in - 30) * 1000;
+    this.token = j.access_token ?? j.accessToken;
+    this.refreshToken = j.refresh_token ?? j.refreshToken ?? this.refreshToken;
+    this.expiresAt = Date.now() + (Number(j.expires_in ?? j.expiresIn ?? 300) - 30) * 1000;
+    if (!this.token) throw new Error(`Login at ${url} returned no access token (fields: ${Object.keys(j).join(', ')})`);
   }
 
   async login() {
-    await this.#tokenRequest({ grant_type: 'password', username: this.cfg.username, password: this.cfg.password, scope: 'openid' });
+    await this.#tokenRequest('/login', { username: this.cfg.username, password: this.cfg.password });
   }
 
   async accessToken() {
     if (!this.token) await this.login();
     else if (Date.now() > this.expiresAt) {
       try {
-        await this.#tokenRequest({ grant_type: 'refresh_token', refresh_token: this.refreshToken });
+        await this.#tokenRequest('/refresh', { refresh_token: this.refreshToken });
       } catch {
         await this.login();
       }
@@ -75,9 +90,17 @@ export class AutodartsClient {
    * onMessage(msg) gets every parsed message; returns the socket.
    */
   async subscribe(boardId, onMessage, onClose) {
-    const ws = new WebSocket(this.cfg.wsUrl, {
-      headers: { authorization: `Bearer ${await this.accessToken()}` },
-    });
+    const token = await this.accessToken();
+    // Like the web app: get a one-time ticket code, then open the socket with it.
+    let url = this.cfg.wsUrl.replace(/^http/, 'ws') + '/subscribe';
+    const res = await fetch(this.cfg.wsUrl + '/tickets', { method: 'POST', headers: { authorization: `Bearer ${token}` } });
+    if (res.ok) {
+      const { code } = await res.json();
+      if (code) url += `?code=${encodeURIComponent(code)}`;
+    } else {
+      console.error(`[ws] ticket request failed (HTTP ${res.status}), trying with the token header only`);
+    }
+    const ws = new WebSocket(url, { headers: { authorization: `Bearer ${token}` } });
     ws.on('open', () => {
       ws.send(JSON.stringify({ channel: 'autodarts.boards', type: 'subscribe', topic: `${boardId}.matches` }));
     });

@@ -23,12 +23,11 @@ export const config = {
   username: env('AUTODARTS_USERNAME'),
   password: env('AUTODARTS_PASSWORD'),
   boardId: env('AUTODARTS_BOARD_ID'),
-  // Keycloak client used for the password login. Must allow "direct access grants".
+  // Same endpoints and client the Autodarts web app (play.autodarts.com) uses since its move to .com.
   clientId: env('AUTODARTS_CLIENT_ID', 'autodarts-play'),
-  clientSecret: env('AUTODARTS_CLIENT_SECRET', ''),
-  authUrl: env('AUTODARTS_AUTH_URL', 'https://login.autodarts.io/realms/autodarts/protocol/openid-connect/token'),
-  apiUrl: env('AUTODARTS_API_URL', 'https://api.autodarts.io'),
-  wsUrl: env('AUTODARTS_WS_URL', 'wss://api.autodarts.io/ms/v0/subscribe'),
+  authUrl: env('AUTODARTS_AUTH_URL', 'https://api.autodarts.com/auth/v1'), // + /login, /refresh
+  apiUrl: env('AUTODARTS_API_URL', 'https://api.autodarts.com'),
+  wsUrl: env('AUTODARTS_WS_URL', 'https://play.ws.autodarts.com/ms/v0'), // + /tickets, then wss …/subscribe?code=
   pollMinutes: Number(env('POLL_MINUTES', '15')),
   dataDir: path.resolve(ROOT, env('DATA_DIR', 'data')),
   siteDir: path.resolve(ROOT, env('SITE_DIR', 'site')),

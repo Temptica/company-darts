@@ -65,8 +65,10 @@ npm run probe
 ```
 
 - Step 1 must say **"OK, got a token"**.
-  If it fails with `unauthorized_client` or `invalid_client`, Autodarts doesn't allow
-  this way of logging in. See "Login problems" in [README.md](README.md), and stop here.
+  If it fails, the message says why (wrong password, account without password, server not
+  reachable). See "Login problems" in [README.md](README.md), and stop here.
+  Did you clone the repo before 7 December 2026? Run `git pull` first: Autodarts moved from
+  `.io` to `.com`, and older code tries the old login server (that gives a 522 error).
 - While it's listening, **play a short X01 game, then a Cricket game (also one in cut-throat mode) and a Bermuda game**. Throw a bounce-out if you can,
   and press Ctrl+C.
 - Check the files in `data/probe/` (`match.json`, `ws-log.jsonl`). If the field names

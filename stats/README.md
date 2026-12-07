@@ -127,11 +127,19 @@ User IDs are in `data/matches/*.json` (`players[].userId`).
 
 ## Login problems
 
-The login uses a Keycloak password grant on `login.autodarts.io`. If `npm run probe` fails
-with *unauthorized_client* or *invalid_client*, the default client (`autodarts-play`) does
-not allow password logins. In that case, set `AUTODARTS_CLIENT_ID` (and `AUTODARTS_CLIENT_SECRET`)
-to a client that does. Community tools such as *darts-caller* use their own client for this.
-You can also ask Autodarts support (or their Discord) for API access.
+The collector logs in the same way as the Autodarts web app (`play.autodarts.com`):
+`POST https://api.autodarts.com/auth/v1/login` with the account's e-mail/username and password.
+For the websocket it gets a one-time ticket (`POST https://play.ws.autodarts.com/ms/v0/tickets`)
+and connects to `wss://play.ws.autodarts.com/ms/v0/subscribe?code=…`.
+
+- **HTTP 522 / "Could not reach …"**: Autodarts moved from `*.autodarts.io` to `*.autodarts.com`,
+  and the old login server (`login.autodarts.io`) no longer answers. Make sure you run the latest
+  code and that `.env` has no old `AUTODARTS_AUTH_URL` / `AUTODARTS_API_URL` / `AUTODARTS_WS_URL` lines.
+- **HTTP 401 / invalid credentials**: check the e-mail and password by logging in at play.autodarts.com.
+- **The office account was created with "Continue with Google/Apple"**: it has no password yet. Set
+  one with "Forgot password" on the login page, then use that password in `.env`.
+- If Autodarts changes these addresses again, they can be overridden in `.env`
+  (`AUTODARTS_AUTH_URL`, `AUTODARTS_API_URL`, `AUTODARTS_WS_URL`); see `src/config.js` for the defaults.
 
 ## Layout
 
