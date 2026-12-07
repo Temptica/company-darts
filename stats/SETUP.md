@@ -89,13 +89,21 @@ If anyone shouldn't be shown, or plays under two names, edit `players.json`
 
 ## 7. Run it permanently
 
+Run this **as your normal user** (not with `sudo` in front, and not as root). It fills in your username
+and where Node is installed, then installs the service:
+
 ```bash
-nano deploy/teal-darts-collector.service     # set User= to your username
-sudo cp deploy/teal-darts-collector.service /etc/systemd/system/
+cd /opt/company-darts/stats
+NODE=$(which node); echo "user: $(whoami)  node: $NODE"
+sed -e "s#__USER__#$(whoami)#" -e "s#__NODE_DIR__#$(dirname "$NODE")#" -e "s#__NODE__#$NODE#" \
+  deploy/teal-darts-collector.service | sudo tee /etc/systemd/system/teal-darts-collector.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now teal-darts-collector
 journalctl -u teal-darts-collector -f        # watch it
 ```
+
+Check the printed line: `user:` must be the laptop's login user (the one that owns `/opt/company-darts`),
+and `node:` must not be empty. If it is empty, Node isn't installed for this user; go back to step 1.
 
 You should see `subscribed to board …`. After a game you should see
 `stored match …` and then `Published.`. The service starts automatically after a reboot.

@@ -5,10 +5,14 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-# Adjust user and path to where you cloned the repo (this app lives in its stats/ folder).
-User=darts
+# Template: the install command in SETUP.md (step 7) fills in __USER__, __NODE__ and __NODE_DIR__.
+# - __USER__     the Linux user that owns /opt/company-darts and has the GitHub SSH key (whoami)
+# - __NODE__     full path to node (which node); systemd does not see nvm or your shell's PATH
+# - __NODE_DIR__ folder of node, so publish.sh (started after each match) can find node too
+User=__USER__
 WorkingDirectory=/opt/company-darts/stats
-ExecStart=/usr/bin/env node src/collector.js
+Environment=PATH=__NODE_DIR__:/usr/local/bin:/usr/bin:/bin
+ExecStart=__NODE__ src/collector.js
 Restart=always
 RestartSec=10
 
