@@ -16,7 +16,9 @@ The site updates **after every finished match**. Nothing runs on a timer. If a p
 (for example, no network), the collector retries every 5 minutes until it succeeds.
 
 Each game type has its own leaderboard, Elo rating, records, head-to-head and player stats.
-The site has tabs for the game type and for "All time" / "Last 30 days".
+The site opens on **Home**: the latest 3 achievements, recent matches, the top 5 X01 averages and the last 7 days
+(matches, legs, players and a pie chart of legs per game type). The **X01**, **Cricket**, **Bermuda** and **Fun**
+tabs have the full leaderboards. "All time" / "Last 30 days" switches the period.
 
 | Game | Stats |
 |---|---|

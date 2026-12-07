@@ -271,3 +271,14 @@ test('cricket points: standard vs cut-throat', () => {
   const s = computeStats([cricketPts('Cut Throat')], { minMatchesForRanking: 1, guestMinMatches: 1 });
   assert.deepEqual(s.fun.cutthroat.all.map((p) => [p.name, p.highScore, p.given]), [['B', 60, 0], ['A', 0, 60]]);
 });
+
+test('activity: matches and legs per game type in the last 7 days', () => {
+  const old = structuredClone(cricket);
+  old.match.id = 'old';
+  old.match.finishedAt = '2026-11-01T12:00:00Z';
+  const s = computeStats([rawLeg, cricket, bermuda, old].map(normalizeMatch), {}, { now: Date.parse('2026-12-07T00:00:00Z') });
+  assert.deepEqual([s.activity.matches, s.activity.legs, s.activity.players], [3, 3, 3]); // Ann, Bob (guest), Bob (account)
+  assert.deepEqual(s.activity.byType.x01, { matches: 1, legs: 1 });
+  assert.deepEqual(s.activity.byType.cricket, { matches: 1, legs: 1 });
+  assert.deepEqual(s.activity.byType.other, { matches: 0, legs: 0 });
+});

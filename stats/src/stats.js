@@ -632,6 +632,19 @@ export function computeStats(normalized, cfg = {}, { now = Date.now() } = {}) {
     }
   }
 
+  // Activity in the last 7 days (relative to when stats.json is built, i.e. right after a match).
+  const week = matches.filter((m) => now - Date.parse(m.finishedAt) <= 7 * DAY);
+  const activity = {
+    days: 7,
+    matches: week.length,
+    legs: week.reduce((n, m) => n + (m.legs.length || 1), 0),
+    players: new Set(week.flatMap((m) => m.players.map((p) => resolve(p).key))).size,
+    byType: Object.fromEntries([...types, 'other'].map((t) => {
+      const ms = week.filter((m) => (GAMES[m.type] ? m.type : 'other') === t);
+      return [t, { matches: ms.length, legs: ms.reduce((n, m) => n + (m.legs.length || 1), 0) }];
+    })),
+  };
+
   const fun = { leaderboard: {}, cutthroat: {}, achievements: feed.slice(-100).reverse() };
   for (const period of Object.keys(periods)) {
     fun.leaderboard[period] = visible
@@ -654,6 +667,7 @@ export function computeStats(normalized, cfg = {}, { now = Date.now() } = {}) {
       players: visible.length,
     },
     leaderboard,
+    activity,
     fun,
     records,
     players,

@@ -3,7 +3,7 @@
   const app = document.getElementById('app');
   let S = null;
   let period = localStorage.getItem('period') || 'all';
-  let game = localStorage.getItem('game') || 'x01';
+  let game = 'home';
   let sort = { key: null, asc: false };
   let achAll = false; // achievements feed expanded?
 
@@ -197,6 +197,108 @@
     </table></div>`;
   }
 
+  // Legs per game type in the last 7 days. Each game type keeps its own colour (never re-assigned by rank).
+  const TYPE_SLICES = [
+    ['x01', 'X01', 'var(--c1)'],
+    ['cricket', 'Cricket', 'var(--c2)'],
+    ['bermuda', 'Bermuda', 'var(--c3)'],
+    ['other', 'Other games', 'var(--c4)'],
+  ];
+
+  function activitySection() {
+    const a = S.activity;
+    if (!a) return '';
+    const head = `<div class="section-head"><h2>Last ${a.days} days</h2></div>`;
+    if (!a.matches) return `${head}<p class="muted">No matches in the last ${a.days} days.</p>`;
+    const slices = TYPE_SLICES.map(([k, label, color]) => ({ k, label, color, ...a.byType[k] })).filter((x) => x.legs > 0);
+    const total = slices.reduce((n, x) => n + x.legs, 0);
+    const R = 66, C = 2 * Math.PI * R, gap = slices.length > 1 ? 3 : 0;
+    let offset = 0;
+    const arcs = slices.map((x) => {
+      const len = (x.legs / total) * C;
+      const arc = `<circle class="slice" data-k="${x.k}" r="${R}" cx="90" cy="90" stroke="${x.color}"
+        stroke-dasharray="${Math.max(0.5, len - gap)} ${C}" stroke-dashoffset="${-offset}"/>`;
+      offset += len;
+      return arc;
+    }).join('');
+    const legend = slices.map((x) => `<div class="legend-row" data-k="${x.k}">
+        <span class="swatch" style="background:${x.color}"></span><span class="l-name">${x.label}</span>
+        <span class="l-val">${x.legs} legs</span><span class="l-pct muted">${Math.round((x.legs / total) * 100)}%</span>
+        <span class="l-sub muted">${x.matches} match${x.matches === 1 ? '' : 'es'}</span></div>`).join('');
+    return `${head}
+      <div class="tiles">
+        <div class="card tile"><div class="label">Matches played</div><div class="value">${a.matches}</div><div class="sub">last ${a.days} days</div></div>
+        <div class="card tile"><div class="label">Legs played</div><div class="value">${a.legs}</div><div class="sub">all game types</div></div>
+        <div class="card tile"><div class="label">Players</div><div class="value">${a.players}</div><div class="sub">threw at least one dart</div></div>
+      </div>
+      <div class="card donut-card" id="donut">
+        <div class="donut-wrap">
+          <svg viewBox="0 0 180 180" role="img" aria-label="Legs per game type, last ${a.days} days: ${slices.map((x) => `${x.label} ${x.legs}`).join(', ')}">
+            <g transform="rotate(-90 90 90)">${arcs}</g>
+            <text x="90" y="88" text-anchor="middle" class="donut-total">${total}</text>
+            <text x="90" y="106" text-anchor="middle" class="donut-unit">legs</text>
+          </svg>
+          <div class="tooltip" hidden></div>
+        </div>
+        <div class="legend"><div class="legend-title muted">Legs per game type</div>${legend}</div>
+      </div>`;
+  }
+
+  function bindDonut() {
+    const card = document.getElementById('donut');
+    if (!card) return;
+    const tip = card.querySelector('.tooltip');
+    const wrap = card.querySelector('.donut-wrap');
+    const show = (k, e) => {
+      const x = TYPE_SLICES.find(([key]) => key === k);
+      const d = S.activity.byType[k];
+      card.querySelectorAll('[data-k]').forEach((el) => el.classList.toggle('dim', el.dataset.k !== k));
+      if (!e) return;
+      const r = wrap.getBoundingClientRect();
+      tip.innerHTML = `<b>${x[1]}</b><br>${d.legs} legs · ${d.matches} match${d.matches === 1 ? '' : 'es'}`;
+      tip.hidden = false;
+      tip.style.left = `${Math.min(e.clientX - r.left + 12, r.width - tip.offsetWidth)}px`;
+      tip.style.top = `${e.clientY - r.top + 12}px`;
+    };
+    const clear = () => { tip.hidden = true; card.querySelectorAll('.dim').forEach((el) => el.classList.remove('dim')); };
+    card.querySelectorAll('.slice').forEach((el) => {
+      el.addEventListener('mousemove', (e) => show(el.dataset.k, e));
+      el.addEventListener('mouseleave', clear);
+    });
+    card.querySelectorAll('.legend-row').forEach((el) => {
+      el.addEventListener('mouseenter', () => show(el.dataset.k));
+      el.addEventListener('mouseleave', clear);
+    });
+  }
+
+  function renderOverview() {
+    const feed = S.fun?.achievements ?? [];
+    const top = (S.leaderboard.x01?.[period] ?? [])
+      .filter((p) => p.ranked && p.avg != null)
+      .sort((a, b) => b.avg - a.avg)
+      .slice(0, 5);
+    const goto = (g, text) => `<a href="#/" class="goto" data-goto="${g}">${text} →</a>`;
+    app.innerHTML = `
+      <div class="section-head first"><h2>Latest achievements</h2>${goto('fun', 'All achievements')}</div>
+      ${achievementList(feed, 3)}
+      <div class="section-head"><h2>Recent matches</h2></div>
+      ${matchTable(S.recentMatches.slice(0, 10))}
+      <div class="section-head"><h2>Top 5 X01 averages · ${period === 'all' ? 'all time' : 'last 30 days'}</h2>${goto('x01', 'Full X01 leaderboard')}</div>
+      <div class="card table-wrap"><table>
+        <thead><tr><th class="rank">#</th><th class="l">Player</th><th class="l">Form</th><th>Avg</th><th>First 9</th><th>CO %</th><th>P</th><th>Win %</th></tr></thead>
+        <tbody>${top.map((p, i) => `<tr>
+          <td class="rank">${i + 1}</td><td class="l">${link(p.key, p.name)}</td><td class="l">${form(p.form)}</td>
+          <td><b>${fmt(p.avg, 2)}</b></td><td>${fmt(p.first9, 2)}</td><td>${pct(p.checkoutPct)}</td><td>${p.matches}</td><td>${pct(p.winRate)}</td>
+        </tr>`).join('') || `<tr><td colspan="8" class="l muted">Nobody has played ${S.minMatchesForRanking} X01 matches${period === 'd30' ? ' in the last 30 days' : ''} yet.</td></tr>`}</tbody>
+      </table></div>
+      ${activitySection()}`;
+    bindDonut();
+    app.querySelectorAll('[data-goto]').forEach((a) => a.addEventListener('click', (e) => {
+      e.preventDefault();
+      setGame(a.dataset.goto);
+    }));
+  }
+
   function renderFun() {
     const F = S.fun ?? { leaderboard: {}, achievements: [] };
     const rows = sortRows(F.leaderboard[period] ?? [], FUN_COLS);
@@ -246,6 +348,7 @@
   }
 
   function renderHome() {
+    if (game === 'home') return renderOverview();
     if (game === 'fun') return renderFun();
     const G = GAMES[game];
     const cols = [...COMMON.filter((c) => !c.legsOnly || G.legs), ...G.cols]; // Bermuda is a single game, no legs
@@ -308,8 +411,9 @@
     const p = S.players[key];
     if (!p) { app.innerHTML = '<a class="back" href="#/">← Leaderboard</a><p>Player not found.</p>'; return; }
     if (game === 'fun') return renderPlayerFun(p);
-    const G = GAMES[game];
-    const g = p.games[game];
+    const view = game === 'home' ? 'x01' : game; // Home has no game of its own: show X01
+    const G = GAMES[view];
+    const g = p.games[view];
     const o = p.overall[period];
     const tile = ([label, value, sub = '']) => `<div class="card tile"><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`;
     const played = Object.keys(p.games).map((t) => GAMES[t]?.label).filter(Boolean).join(', ');
@@ -319,7 +423,7 @@
       body = `<p class="muted">No ${G.label} matches${period === 'd30' ? ' in the last 30 days' : ''}. Plays: ${esc(played) || '–'}.</p>`;
     } else {
       const st = g[period];
-      const matches = S.recentMatches.filter((m) => m.type === game && m.players.some((x) => x.key === key));
+      const matches = S.recentMatches.filter((m) => m.type === view && m.players.some((x) => x.key === key));
       body = `
         <div class="muted">${G.label} rating ${g.rating} · ${form(g.form)}</div>
         <div class="tiles">
@@ -443,20 +547,25 @@
     document.querySelectorAll('#periods button').forEach((b) => b.classList.toggle('on', b.dataset.period === period));
   }
 
-  document.querySelectorAll('#games button').forEach((b) => b.addEventListener('click', () => {
-    game = b.dataset.game;
+  function setGame(g, toTop = true) {
+    game = g;
     sort = { key: null, asc: false };
-    localStorage.setItem('game', game);
     syncControls();
+    if (toTop) window.scrollTo(0, 0);
     route();
-  }));
+  }
+  document.querySelectorAll('#games button').forEach((b) => b.addEventListener('click', () => setGame(b.dataset.game, false)));
+  document.querySelector('.brand').addEventListener('click', (e) => {
+    e.preventDefault();
+    if (location.hash && location.hash !== '#/') history.pushState(null, '', '#/');
+    setGame('home');
+  });
   document.querySelectorAll('#periods button').forEach((b) => b.addEventListener('click', () => {
     period = b.dataset.period;
     localStorage.setItem('period', period);
     syncControls();
     route();
   }));
-  if (!GAMES[game] && game !== 'fun') game = 'x01';
   syncControls();
   window.addEventListener('hashchange', () => { window.scrollTo(0, 0); route(); });
   window.addEventListener('resize', () => { if (location.hash.startsWith('#/player/')) route(); });
