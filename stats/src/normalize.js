@@ -6,6 +6,7 @@
 // {
 //   id, finishedAt (ISO), variant (Autodarts name, e.g. 'X01', 'Cricket', 'Bermuda'),
 //   type ('x01' | 'cricket' | 'bermuda' | 'other'),
+//   cutthroat: boolean,                         (Cricket: points go to the opponents, lowest score wins)
 //   startScore, outMode ('Double'|'Straight'|'Master'),          (X01 only)
 //   players: [{ name, userId|null }],
 //   winner: playerIndex | -1,
@@ -31,6 +32,9 @@ const pick = (obj, ...keys) => {
 };
 
 function dartFromRaw(t) {
+  // Bounce-outs: Autodarts may flag them in the segment name/bed or a separate field.
+  // We look for "bounce" anywhere on the dart; check with `npm run probe` how it is really marked.
+  if (/bounce/i.test(JSON.stringify(t))) return { n: 0, m: 0, b: 1 };
   const seg = t.segment ?? t;
   let n = Number(pick(seg, 'number', 'n') ?? 0);
   let m = Number(pick(seg, 'multiplier', 'm') ?? 0);
@@ -88,6 +92,7 @@ export function normalizeMatch(stored) {
   const settings = match.settings ?? {};
   const variant = String(pick(match, 'variant', 'settings.variant', 'gameMode') ?? 'X01');
   const type = gameType(variant);
+  const cutthroat = type === 'cricket' && /cut[\s_-]*throat/i.test(JSON.stringify(settings) + variant);
   const startScore = Number(pick(settings, 'baseScore', 'startScore') ?? pick(match, 'baseScore') ?? 501);
   const outMode = String(pick(settings, 'outMode') ?? pick(match, 'outMode') ?? 'Double');
 
@@ -146,6 +151,7 @@ export function normalizeMatch(stored) {
     finishedAt: pick(match, 'finishedAt', 'finished_at', 'updatedAt', 'createdAt') ?? stored.fetchedAt ?? null,
     variant,
     type,
+    cutthroat,
     finalScores,
     startScore,
     outMode,

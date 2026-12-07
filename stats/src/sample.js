@@ -45,11 +45,11 @@ function throwDart(target, skill) {
   if (target.n === 25) return r < skill + 0.4 ? { n: 25, m: 1 } : { n: choice(BOARD), m: 1 };
   const i = BOARD.indexOf(target.n);
   if (r < skill + 0.45) return { n: target.n, m: 1 };
-  if (r < 0.93) return { n: BOARD[(i + (rnd() < 0.5 ? 1 : 19)) % 20], m: target.m === 2 ? 0 : 1 };
-  return { n: 0, m: 0 };
+  if (r < 0.93) return { n: BOARD[(i + (rnd() < 0.5 ? 1 : 19)) % 20], m: target.m === 2 ? 0 : target.m === 3 && rnd() < 0.3 ? 3 : 1 };
+  return { n: 0, m: 0, b: rnd() < 0.15 ? 1 : 0 };
 }
 
-const segName = (d) => (d.m === 0 ? 'Miss' : d.n === 25 ? (d.m === 2 ? 'Bull' : '25') : `${['', 'S', 'D', 'T'][d.m]}${d.n}`);
+const segName = (d) => (d.b ? 'Bounceout' : d.m === 0 ? 'Miss' : d.n === 25 ? (d.m === 2 ? 'Bull' : '25') : `${['', 'S', 'D', 'T'][d.m]}${d.n}`);
 
 function playLeg(players, startScore, starter) {
   const rem = players.map(() => startScore);
@@ -61,7 +61,7 @@ function playLeg(players, startScore, starter) {
       let cur = rem[p];
       for (let i = 0; i < 3 && cur > 0; i++) {
         const d = throwDart(aim(cur), players[p].skill);
-        darts.push(d.m === 0 ? { n: 0, m: 0 } : d);
+        darts.push(d.m === 0 ? { n: 0, m: 0, b: d.b } : d);
         const r = scoreTurn(rem[p], darts);
         if (r.bust || r.out) break;
         cur = rem[p] - r.pts;
@@ -79,7 +79,7 @@ const toThrow = (d) => ({ segment: { name: segName(d), number: d.n, multiplier: 
 
 // ---- Cricket: close 20..15 and bull; extra marks score while an opponent is still open.
 const CRICKET = [20, 19, 18, 17, 16, 15, 25];
-function playCricketLeg(players, starter) {
+function playCricketLeg(players, starter, cut = false) {
   const marks = players.map(() => Object.fromEntries(CRICKET.map((n) => [n, 0])));
   const points = players.map(() => 0);
   const turns = [];
@@ -93,14 +93,18 @@ function playCricketLeg(players, starter) {
         const scoring = CRICKET.find((n) => players.some((_, o) => o !== p && marks[o][n] < 3));
         const tgt = open ?? scoring ?? 20;
         const d = throwDart(tgt === 25 ? { n: 25, m: 2 } : { n: tgt, m: 3 }, players[p].skill + 0.1);
-        darts.push(d.m === 0 ? { n: 0, m: 0 } : d);
+        darts.push(d.m === 0 ? { n: 0, m: 0, b: d.b } : d);
         if (d.m && CRICKET.includes(d.n)) {
           const before = marks[p][d.n];
           marks[p][d.n] = Math.min(3, before + d.m);
           const extra = before + d.m - marks[p][d.n];
-          if (extra && players.some((_, o) => o !== p && marks[o][d.n] < 3)) points[p] += extra * d.n;
+          if (extra) {
+            const open = players.map((_, o) => o).filter((o) => o !== p && marks[o][d.n] < 3);
+            if (cut) open.forEach((o) => { points[o] += extra * d.n; });
+            else if (open.length) points[p] += extra * d.n;
+          }
         }
-        if (closedAll(p) && points[p] >= Math.max(...points)) {
+        if (closedAll(p) && (cut ? points[p] <= Math.min(...points) : points[p] >= Math.max(...points))) {
           turns.push({ playerId: `p${p}`, throws: darts.map(toThrow) });
           return { winner: p, turns };
         }
@@ -108,7 +112,7 @@ function playCricketLeg(players, starter) {
       turns.push({ playerId: `p${p}`, throws: darts.map(toThrow) });
     }
   }
-  return { winner: points.indexOf(Math.max(...points)), turns };
+  return { winner: points.indexOf(cut ? Math.min(...points) : Math.max(...points)), turns };
 }
 
 // ---- Bermuda: one leg of 13 rounds.
@@ -118,7 +122,7 @@ function playBermuda(players) {
   const turns = [];
   BERMUDA_TARGETS.forEach((t) => {
     players.forEach((pl, p) => {
-      const darts = [0, 1, 2].map(() => { const d = throwDart(aimFor(t), pl.skill + 0.15); return d.m === 0 ? { n: 0, m: 0 } : d; });
+      const darts = [0, 1, 2].map(() => { const d = throwDart(aimFor(t), pl.skill + 0.15); return d.m === 0 ? { n: 0, m: 0, b: d.b } : d; });
       const pts = darts.reduce((s, d) => s + bermudaDartPoints(t, d), 0);
       scores[p] = pts ? scores[p] + pts : Math.floor(scores[p] / 2);
       turns.push({ playerId: `p${p}`, throws: darts.map(toThrow) });
@@ -142,10 +146,11 @@ for (let i = 0; i < count; i++) {
 
   if (kind < 0.25) {
     variant = 'Cricket';
-    settings = { mode: 'Standard' };
+    const cut = rnd() < 0.4;
+    settings = { mode: cut ? 'Cut Throat' : 'Standard' };
     const won = players.map(() => 0);
     while (Math.max(...won) < legsToWin) {
-      const leg = playCricketLeg(players, games.length % n);
+      const leg = playCricketLeg(players, games.length % n, cut);
       won[leg.winner]++;
       games.push({ winnerPlayerId: `p${leg.winner}`, turns: leg.turns });
     }

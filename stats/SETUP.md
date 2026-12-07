@@ -67,7 +67,7 @@ npm run probe
 - Step 1 must say **"OK, got a token"**.
   If it fails with `unauthorized_client` or `invalid_client`, Autodarts doesn't allow
   this way of logging in. See "Login problems" in [README.md](README.md), and stop here.
-- While it's listening, **play a short X01 game, then a Cricket and a Bermuda game**,
+- While it's listening, **play a short X01 game, then a Cricket game (also one in cut-throat mode) and a Bermuda game**. Throw a bounce-out if you can,
   and press Ctrl+C.
 - Check the files in `data/probe/` (`match.json`, `ws-log.jsonl`). If the field names
   differ from what `src/normalize.js` expects, that's the only file to adjust.

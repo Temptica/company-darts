@@ -102,3 +102,14 @@ tr.sep td { font-size: .75rem; color: var(--text-2); background: var(--bg); padd
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 800px) { .two-col { grid-template-columns: 1fr; } }
 .back { text-decoration: none; color: var(--text-2); font-size: .9rem; }
+
+.feed { padding: 2px 0; }
+.ach { display: flex; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+.ach:last-child { border-bottom: 0; }
+.ach-icon { font-size: 1.4rem; width: 1.8em; text-align: center; flex: none; }
+.ach .sub { font-size: .8rem; }
+.more {
+  margin-top: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  border-radius: 8px; padding: 6px 14px; font: inherit; font-size: .85rem; cursor: pointer;
+}
+.more:hover { border-color: var(--accent); }

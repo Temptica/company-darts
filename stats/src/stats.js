@@ -134,6 +134,44 @@ export function cricketLines(match) {
   return lines.map((L) => ({ ...L, mpr: L.rounds ? L.marks / L.rounds : null }));
 }
 
+/**
+ * Replays cricket scoring. Marks beyond 3 on a number score its value (bull 25 per mark)
+ * while an opponent still has it open.
+ * Standard: the thrower gets the points. Cut-throat: every opponent with it open gets them.
+ * Returns per player { points (all legs), maxLegPoints, given (cut-throat points dealt out) }.
+ */
+export function cricketPoints(match) {
+  const out = match.players.map(() => ({ points: 0, maxLegPoints: 0, given: 0 }));
+  for (const leg of match.legs) {
+    const marks = match.players.map(() => new Map());
+    const pts = match.players.map(() => 0);
+    for (const t of leg.turns) {
+      for (const d of t.darts) {
+        const mk = cricketMarks(d);
+        if (!mk) continue;
+        const before = marks[t.p].get(d.n) ?? 0;
+        const extra = Math.max(0, mk - Math.max(0, 3 - before));
+        marks[t.p].set(d.n, Math.min(3, before + mk));
+        if (!extra) continue;
+        const value = extra * d.n;
+        const open = match.players.map((_, o) => o).filter((o) => o !== t.p && (marks[o].get(d.n) ?? 0) < 3);
+        if (!open.length) continue;
+        if (match.cutthroat) {
+          for (const o of open) pts[o] += value;
+          out[t.p].given += value * open.length;
+        } else {
+          pts[t.p] += value;
+        }
+      }
+    }
+    pts.forEach((v, i) => {
+      out[i].points += v;
+      out[i].maxLegPoints = Math.max(out[i].maxLegPoints, v);
+    });
+  }
+  return out;
+}
+
 const CRICKET = {
   label: 'Cricket',
   lines: cricketLines,
@@ -242,6 +280,89 @@ const BERMUDA = {
 
 export const GAMES = { x01: X01, cricket: CRICKET, bermuda: BERMUDA };
 
+// ================================================================ fun stats & achievements (all game types)
+
+export const segName = (d) => (d.b ? 'Bounce-out' : !d.m ? 'Miss' : d.n === 25 ? (d.m === 2 ? 'Bull' : '25') : `${'SDT'[d.m - 1]}${d.n}`);
+
+/** 0 = no classic; 1/2/3 = classic / double classic / triple classic (20, 1 and 5 in one turn, same ring). */
+export function classicLevel(darts) {
+  if (darts.length !== 3) return 0;
+  const nums = darts.map((d) => d.n).sort((a, b) => a - b).join(',');
+  const m = darts[0].m;
+  return nums === '1,5,20' && m > 0 && darts.every((d) => d.m === m) ? m : 0;
+}
+
+/** Shanghai: single, double and triple of the same number (1–20) in one turn. Returns the number or 0. */
+export function shanghaiNumber(darts) {
+  if (darts.length !== 3) return 0;
+  const n = darts[0].n;
+  const ms = darts.map((d) => d.m).sort().join('');
+  return n >= 1 && n <= 20 && darts.every((d) => d.n === n) && ms === '123' ? n : 0;
+}
+
+export function funLines(match) {
+  const lines = match.players.map(() => ({
+    darts: 0, misses: 0, bounces: 0, t1: 0, classics: 0, doubleClassics: 0, tripleClassics: 0, shanghais: 0,
+  }));
+  for (const leg of match.legs) {
+    for (const t of leg.turns) {
+      const L = lines[t.p];
+      if (!L) continue;
+      for (const d of t.darts) {
+        L.darts++;
+        if (!d.m) L.misses++;
+        if (d.b) L.bounces++;
+        if (d.n === 1 && d.m === 3) L.t1++;
+      }
+      const c = classicLevel(t.darts);
+      if (c === 1) L.classics++;
+      if (c === 2) L.doubleClassics++;
+      if (c === 3) L.tripleClassics++;
+      if (shanghaiNumber(t.darts)) L.shanghais++;
+    }
+  }
+  return lines;
+}
+
+/** Everything worth shouting about in one match: [{ p, type, value, detail }] in throw order. */
+export function matchAchievements(match) {
+  const out = [];
+  const push = (p, type, value = null, darts = null) => out.push({ p, type, value, detail: darts ? darts.map(segName).join(' ') : null });
+  for (const leg of match.legs) {
+    const legDarts = match.players.map(() => 0);
+    for (const t of leg.turns) {
+      legDarts[t.p] += t.darts.length;
+      const last = t.darts[t.darts.length - 1];
+      const shanghai = shanghaiNumber(t.darts);
+      let shanghaiUsed = false;
+
+      if (match.type === 'x01') {
+        if (t.pts === 180) push(t.p, '180');
+        if (t.out) {
+          if (t.before === 170) push(t.p, 'bigFish', 170, t.darts);
+          else if (t.before >= 100 && shanghai) { push(t.p, 'shanghaiOut', t.before, t.darts); shanghaiUsed = true; }
+          else if (t.before >= 100) push(t.p, 'tonOut', t.before, t.darts);
+          if (last?.n === 25 && last.m === 2) push(t.p, 'bullFinish', t.before, t.darts);
+          if (last?.n === 1 && last.m === 2) push(t.p, 'madhouse', t.before, t.darts);
+        }
+      }
+      if (match.type === 'cricket' && t.darts.reduce((s, d) => s + cricketMarks(d), 0) === 9) push(t.p, 'nineMarks', 9, t.darts);
+      if (shanghai && !shanghaiUsed) push(t.p, 'shanghai', shanghai, t.darts);
+      const c = classicLevel(t.darts);
+      if (c === 2) push(t.p, 'doubleClassic', 52, t.darts);
+      if (c === 3) push(t.p, 'tripleClassic', 78, t.darts);
+      if (t.darts.length === 3 && t.darts.every((d) => d.n === 25 && d.m > 0)) push(t.p, 'hatTrick', null, t.darts);
+    }
+    if (match.type === 'x01' && match.startScore === 501 && leg.winner >= 0 && legDarts[leg.winner] === 9) push(leg.winner, 'nineDarter', 9);
+  }
+  if (match.type === 'bermuda') {
+    bermudaLines(match).forEach((L, i) => {
+      if (L.rounds === BERMUDA_TARGETS.length && L.halvings === 0) push(i, 'bermudaClean', L.score);
+    });
+  }
+  return out;
+}
+
 // ================================================================ identity
 
 export function makeResolver(matches, cfg = {}) {
@@ -289,6 +410,27 @@ function emptyAgg() {
   return { matches: 0, wins: 0 };
 }
 
+const FUN_KEYS = ['darts', 'misses', 'bounces', 't1', 'classics', 'doubleClassics', 'tripleClassics', 'shanghais'];
+const emptyFun = () => ({ ...Object.fromEntries(FUN_KEYS.map((k) => [k, 0])), ach: {} });
+const emptyCt = () => ({ games: 0, wins: 0, total: 0, high: 0, given: 0 });
+
+function finishFun(A) {
+  const total = Object.values(A.ach).reduce((a, b) => a + b, 0);
+  return {
+    ...Object.fromEntries(FUN_KEYS.map((k) => [k, A[k]])),
+    missPct: ratio(A.misses, A.darts, 100),
+    t180: A.ach['180'] ?? 0,
+    tonOuts: (A.ach.tonOut ?? 0) + (A.ach.shanghaiOut ?? 0) + (A.ach.bigFish ?? 0),
+    bullFinishes: A.ach.bullFinish ?? 0,
+    achievements: total,
+    ach: A.ach,
+  };
+}
+
+function finishCt(A) {
+  return { games: A.games, wins: A.wins, highScore: A.high, avgScore: ratio(A.total, A.games, 1, 0), given: A.given, avgGiven: ratio(A.given, A.games, 1, 0) };
+}
+
 function addLine(G, A, L, won, match) {
   A.matches++;
   if (won) A.wins++;
@@ -320,7 +462,10 @@ export function computeStats(normalized, cfg = {}, { now = Date.now() } = {}) {
   const person = (id) => {
     if (!people.has(id.key)) {
       const games = Object.fromEntries(types.map((t) => [t, { agg: { all: emptyAgg(), d30: emptyAgg() }, rating: 1500, history: [], h2h: new Map() }]));
-      people.set(id.key, { ...id, lastPlayed: null, overall: { all: emptyAgg(), d30: emptyAgg() }, games });
+      people.set(id.key, {
+        ...id, lastPlayed: null, overall: { all: emptyAgg(), d30: emptyAgg() }, games,
+        fun: { all: emptyFun(), d30: emptyFun() }, ct: { all: emptyCt(), d30: emptyCt() }, achievements: [],
+      });
     }
     return people.get(id.key);
   };
@@ -328,6 +473,7 @@ export function computeStats(normalized, cfg = {}, { now = Date.now() } = {}) {
   const recent = [];
   const records = Object.fromEntries(types.map((t) => [t, {}]));
   const counts = Object.fromEntries([...types, 'other'].map((t) => [t, 0]));
+  const feed = [];
 
   for (const m of matches) {
     const ids = m.players.map(resolve);
@@ -343,6 +489,36 @@ export function computeStats(normalized, cfg = {}, { now = Date.now() } = {}) {
         if (i === m.winner) p.overall[name].wins++;
       }
     });
+
+    // Fun counters + achievements: every game type counts.
+    const inPeriods = Object.entries(periods).filter(([, test]) => test(m)).map(([name]) => name);
+    funLines(m).forEach((L, i) => {
+      for (const per of inPeriods) for (const k of FUN_KEYS) ps[i].fun[per][k] += L[k];
+    });
+    for (const a of matchAchievements(m)) {
+      const p = ps[a.p];
+      if (!p || p.kind === 'hidden') continue;
+      const entry = {
+        type: a.type, value: a.value, detail: a.detail, date: m.finishedAt, matchId: m.id,
+        game: m.type, variant: m.type === 'x01' ? String(m.startScore) : m.variant,
+        key: p.kind === 'member' ? p.key : null, name: p.name,
+      };
+      feed.push(entry);
+      p.achievements.push(entry);
+      for (const per of inPeriods) p.fun[per].ach[a.type] = (p.fun[per].ach[a.type] ?? 0) + 1;
+    }
+    if (m.type === 'cricket' && m.cutthroat) {
+      cricketPoints(m).forEach((c, i) => {
+        for (const per of inPeriods) {
+          const A = ps[i].ct[per];
+          A.games++;
+          if (i === m.winner) A.wins++;
+          A.total += c.points;
+          A.high = Math.max(A.high, c.maxLegPoints);
+          A.given += c.given;
+        }
+      });
+    }
 
     let lines = null;
     if (G) {
@@ -432,6 +608,8 @@ export function computeStats(normalized, cfg = {}, { now = Date.now() } = {}) {
           h2h: anonymizeH2h([...x.h2h.values()]),
         }];
       })),
+      fun: { all: finishFun(p.fun.all), d30: finishFun(p.fun.d30), achievements: p.achievements.slice(-50).reverse() },
+      cutthroat: p.ct.all.games ? { all: finishCt(p.ct.all), d30: finishCt(p.ct.d30) } : null,
     };
   }
 
@@ -454,6 +632,18 @@ export function computeStats(normalized, cfg = {}, { now = Date.now() } = {}) {
     }
   }
 
+  const fun = { leaderboard: {}, cutthroat: {}, achievements: feed.slice(-100).reverse() };
+  for (const period of Object.keys(periods)) {
+    fun.leaderboard[period] = visible
+      .filter((p) => p.fun[period].darts > 0)
+      .map((p) => ({ key: p.key, name: p.name, ...finishFun(p.fun[period]) }))
+      .sort((a, b) => b.misses - a.misses);
+    fun.cutthroat[period] = visible
+      .filter((p) => p.ct[period].games > 0)
+      .map((p) => ({ key: p.key, name: p.name, ...finishCt(p.ct[period]) }))
+      .sort((a, b) => b.highScore - a.highScore);
+  }
+
   return {
     generatedAt: new Date(now).toISOString(),
     minMatchesForRanking: minMatches,
@@ -464,6 +654,7 @@ export function computeStats(normalized, cfg = {}, { now = Date.now() } = {}) {
       players: visible.length,
     },
     leaderboard,
+    fun,
     records,
     players,
     recentMatches: recent.slice(-40).reverse(),

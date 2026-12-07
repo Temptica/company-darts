@@ -5,6 +5,7 @@
   let period = localStorage.getItem('period') || 'all';
   let game = localStorage.getItem('game') || 'x01';
   let sort = { key: null, asc: false };
+  let achAll = false; // achievements feed expanded?
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const fmt = (v, d = 1) => (v == null ? '–' : Number(v).toFixed(d));
@@ -115,6 +116,113 @@
     },
   };
 
+  // ------------------------------------------------------------ fun & achievements
+
+  const ACH = {
+    180: ['🎯', () => 'threw a 180'],
+    bigFish: ['🐟', () => 'checked out 170, the Big Fish'],
+    tonOut: ['💯', (a) => `checked out ${a.value}`],
+    shanghaiOut: ['🔥', (a) => `checked out ${a.value} with a Shanghai`],
+    bullFinish: ['🐂', () => 'finished on the bull'],
+    madhouse: ['🏚️', () => 'won a leg on Madhouse (D1)'],
+    nineDarter: ['👑', () => 'threw a nine-darter!'],
+    shanghai: ['🔥', (a) => `hit a Shanghai on ${a.value}`],
+    doubleClassic: ['✌️', () => 'hit a double classic'],
+    tripleClassic: ['🤯', () => 'hit a triple classic'],
+    hatTrick: ['🎩', () => 'hit a hat trick (3 bulls)'],
+    nineMarks: ['🐴', () => 'scored 9 marks in one round'],
+    bermudaClean: ['🧹', (a) => `played Bermuda without a single halving (${a.value} pts)`],
+  };
+
+  function achievementList(list, n) {
+    if (!list?.length) return '<p class="muted">No achievements yet.</p>';
+    return `<div class="card feed">${list.slice(0, n).map((a) => {
+      const [icon, text] = ACH[a.type] ?? ['⭐', () => a.type];
+      return `<div class="ach"><span class="ach-icon" aria-hidden="true">${icon}</span><div>
+        <div>${link(a.key, a.name)} ${esc(text(a))}</div>
+        <div class="sub muted">${a.detail ? `${esc(a.detail)} · ` : ''}${esc(a.variant)} · ${ago(a.date)}</div>
+      </div></div>`;
+    }).join('')}</div>`;
+  }
+
+  const FUN_COLS = [
+    { key: 'darts', label: 'Darts', fmt: num, title: 'Darts thrown (all game types)' },
+    { key: 'misses', label: 'Misses', fmt: num, title: 'Darts that missed the board, including bounce-outs' },
+    { key: 'missPct', label: 'Miss %', fmt: pct },
+    { key: 'bounces', label: 'Bounce-outs', fmt: num },
+    { key: 't1', label: 'T1', fmt: num, title: 'Treble 1s' },
+    { key: 'classics', label: 'Classics', fmt: num, title: 'S20, S1 and S5 in one turn' },
+    { key: 'doubleClassics', label: 'Dbl classics', fmt: num, title: 'D20, D1 and D5 in one turn' },
+    { key: 'tripleClassics', label: 'Tpl classics', fmt: num, title: 'T20, T1 and T5 in one turn' },
+    { key: 'shanghais', label: 'Shanghais', fmt: num, title: 'Single, double and treble of one number in one turn' },
+    { key: 't180', label: '180s', fmt: num },
+    { key: 'tonOuts', label: '100+ outs', fmt: num, title: 'Checkouts of 100 or more' },
+    { key: 'bullFinishes', label: 'Bull outs', fmt: num, title: 'Legs finished on the bullseye' },
+    { key: 'achievements', label: 'Achievements', fmt: num, title: 'Total achievements (see the feed above)' },
+  ];
+
+  const CT_COLS = [
+    { key: 'games', label: 'Games', fmt: num, title: 'Cut-throat games played' },
+    { key: 'wins', label: 'W', fmt: num },
+    { key: 'highScore', label: 'Highest score', fmt: num, title: 'Most points taken in one cut-throat leg' },
+    { key: 'avgScore', label: 'Avg score', fmt: num, title: 'Average points taken per game' },
+    { key: 'given', label: 'Points dealt', fmt: num, title: 'Points this player gave to opponents' },
+    { key: 'avgGiven', label: 'Dealt / game', fmt: num },
+  ];
+
+  /** Sorts by the clicked column when it belongs to this table; empty values last. */
+  function sortRows(rows, cols, keepRanked = false) {
+    rows = [...rows];
+    if (sort.key && cols.some((c) => c.key === sort.key)) {
+      const dir = sort.asc ? 1 : -1;
+      const cmp = (av, bv) => (av == null ? (bv == null ? 0 : 1) : bv == null ? -1 : (av - bv) * dir);
+      rows.sort((a, b) => (keepRanked ? b.ranked - a.ranked : 0) || cmp(a[sort.key], b[sort.key]));
+    }
+    return rows;
+  }
+  const headCells = (cols) => cols.map((c) => `<th data-sort="${c.key}" title="${esc(c.title || '')}" class="${sort.key === c.key ? 'sorted' + (sort.asc ? ' asc' : '') : ''}">${c.label}</th>`).join('');
+  function bindSort(cols, rerender) {
+    app.querySelectorAll('th[data-sort]').forEach((th) => th.addEventListener('click', () => {
+      const col = cols.find((c) => c.key === th.dataset.sort);
+      if (!col) return;
+      sort = sort.key === col.key ? { key: col.key, asc: !sort.asc } : { key: col.key, asc: !!col.asc };
+      rerender();
+    }));
+  }
+  function simpleTable(cols, rows, empty) {
+    return `<div class="card table-wrap"><table>
+      <thead><tr><th class="l">Player</th>${headCells(cols)}</tr></thead>
+      <tbody>${rows.map((p) => `<tr><td class="l">${link(p.key, p.name)}</td>${cols.map((c) => `<td>${c.fmt(p[c.key], p)}</td>`).join('')}</tr>`).join('')
+        || `<tr><td colspan="${cols.length + 1}" class="l muted">${empty}</td></tr>`}</tbody>
+    </table></div>`;
+  }
+
+  function renderFun() {
+    const F = S.fun ?? { leaderboard: {}, achievements: [] };
+    const rows = sortRows(F.leaderboard[period] ?? [], FUN_COLS);
+    const feed = F.achievements ?? [];
+    app.innerHTML = `
+      <h1>Fun &amp; achievements</h1>
+      <div class="muted">Counted over every game type: X01, Cricket, Bermuda and the rest.</div>
+      <h2>Latest achievements</h2>
+      ${achievementList(feed, achAll ? 100 : 5)}
+      ${feed.length > 5 ? `<button class="more" id="more">${achAll ? 'Show fewer' : `Show more (${feed.length})`}</button>` : ''}
+      <h2>Hall of fame &amp; shame · ${period === 'all' ? 'all time' : 'last 30 days'}</h2>
+      ${simpleTable(FUN_COLS, rows, 'No darts thrown in this period.')}`;
+    document.getElementById('more')?.addEventListener('click', () => { achAll = !achAll; renderFun(); });
+    bindSort(FUN_COLS, renderFun);
+  }
+
+  function cutThroatSection() {
+    const rows = S.fun?.cutthroat?.[period] ?? [];
+    if (!rows.length) return '';
+    return `
+      <h2>Cut-throat: highest scores</h2>
+      <p class="muted" style="margin-top:-4px">In cut-throat your extra marks give points to your opponents, so the lowest score wins.
+        This table shows who took the most points.</p>
+      ${simpleTable(CT_COLS, sortRows(rows, CT_COLS), '')}`;
+  }
+
   // ------------------------------------------------------------ leaderboard
 
   function leaderboardRows(cols) {
@@ -138,6 +246,7 @@
   }
 
   function renderHome() {
+    if (game === 'fun') return renderFun();
     const G = GAMES[game];
     const cols = [...COMMON.filter((c) => !c.legsOnly || G.legs), ...G.cols]; // Bermuda is a single game, no legs
     const rows = leaderboardRows(cols);
@@ -171,14 +280,11 @@
         </tr></thead>
         <tbody>${body || `<tr><td colspan="${nCols}" class="l muted">No ${G.label} matches in this period.</td></tr>`}</tbody>
       </table></div>
+      ${game === 'cricket' ? cutThroatSection() : ''}
       <h2>Recent ${G.label} matches</h2>
       ${matchTable(recent)}`;
 
-    app.querySelectorAll('th[data-sort]').forEach((th) => th.addEventListener('click', () => {
-      const col = cols.find((c) => c.key === th.dataset.sort);
-      sort = sort.key === col.key ? { key: col.key, asc: !sort.asc } : { key: col.key, asc: !!col.asc };
-      renderHome();
-    }));
+    bindSort([...cols, ...(game === 'cricket' ? CT_COLS : [])], renderHome);
   }
 
   function matchTable(list) {
@@ -201,6 +307,7 @@
   function renderPlayer(key) {
     const p = S.players[key];
     if (!p) { app.innerHTML = '<a class="back" href="#/">← Leaderboard</a><p>Player not found.</p>'; return; }
+    if (game === 'fun') return renderPlayerFun(p);
     const G = GAMES[game];
     const g = p.games[game];
     const o = p.overall[period];
@@ -297,6 +404,31 @@
     });
   }
 
+  function renderPlayerFun(p) {
+    const f = p.fun?.[period];
+    const o = p.overall[period];
+    const tile = ([label, value, sub = '']) => `<div class="card tile"><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`;
+    app.innerHTML = `
+      <a class="back" href="#/">← Leaderboard</a>
+      <h1>${esc(p.name)}</h1>
+      <div class="muted">All games: ${o.matches} played · ${o.wins} won (${pct(o.winRate)}) · last played ${ago(p.lastPlayed)}</div>
+      <h2 style="margin-top:18px">Fun</h2>
+      ${f && f.darts ? `<div class="tiles">
+        ${tile(['Misses', f.misses, `${pct(f.missPct)} of ${f.darts} darts`])}
+        ${tile(['Bounce-outs', f.bounces])}
+        ${tile(['T1s', f.t1, 'treble 1s'])}
+        ${tile(['Classics', f.classics, `${f.doubleClassics} double · ${f.tripleClassics} triple`])}
+        ${tile(['Shanghais', f.shanghais])}
+        ${tile(['Achievements', f.achievements, `${f.t180} × 180 · ${f.tonOuts} × 100+ out · ${f.bullFinishes} bull out`])}
+      </div>` : '<p class="muted">No darts thrown in this period.</p>'}
+      ${p.cutthroat ? `<h2>Cut-throat</h2><div class="tiles">
+        ${tile(['Highest score', p.cutthroat[period].highScore ?? '–', 'most points taken in one leg'])}
+        ${tile(['Points dealt', p.cutthroat[period].given, `${p.cutthroat[period].games} games`])}
+      </div>` : ''}
+      <h2>Achievements</h2>
+      ${achievementList(p.fun?.achievements, 50)}`;
+  }
+
   // ------------------------------------------------------------ routing & controls
 
   function route() {
@@ -324,7 +456,7 @@
     syncControls();
     route();
   }));
-  if (!GAMES[game]) game = 'x01';
+  if (!GAMES[game] && game !== 'fun') game = 'x01';
   syncControls();
   window.addEventListener('hashchange', () => { window.scrollTo(0, 0); route(); });
   window.addEventListener('resize', () => { if (location.hash.startsWith('#/player/')) route(); });

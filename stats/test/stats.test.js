@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeMatch, scoreTurn } from '../src/normalize.js';
-import { computeStats, matchLines, onDouble, cricketLines, cricketMarks, bermudaLines, bermudaDartPoints } from '../src/stats.js';
+import {
+  computeStats, matchLines, onDouble, cricketLines, cricketMarks, bermudaLines, bermudaDartPoints,
+  classicLevel, shanghaiNumber, funLines, matchAchievements, cricketPoints,
+} from '../src/stats.js';
 
 const t = (playerId, ...names) => ({ playerId, throws: names.map((name) => ({ segment: { name } })) });
 
@@ -184,4 +187,87 @@ test('bermuda: Autodarts final scores override the computed ones', () => {
   raw.match.scores = [{ points: 60 }, { points: 70 }];
   const [A, B] = bermudaLines(normalizeMatch(raw));
   assert.deepEqual([A.score, B.score], [60, 70]);
+});
+
+// ---------------------------------------------------------------- fun stats & achievements
+
+const D = (s) => normalizeMatch({ match: { id: 'x', variant: 'X01', players: [{ name: 'a' }], games: [{ turns: [t(0, ...s.split(' '))] }] } }).legs[0].turns[0].darts;
+
+test('classics and shanghais', () => {
+  assert.equal(classicLevel(D('S20 S1 S5')), 1);
+  assert.equal(classicLevel(D('S5 S20 S1')), 1); // any order
+  assert.equal(classicLevel(D('D20 D1 D5')), 2);
+  assert.equal(classicLevel(D('T1 T20 T5')), 3);
+  assert.equal(classicLevel(D('S20 D1 S5')), 0); // mixed rings
+  assert.equal(classicLevel(D('S20 S1')), 0);
+  assert.equal(shanghaiNumber(D('S20 T20 D20')), 20);
+  assert.equal(shanghaiNumber(D('T7 S7 D7')), 7);
+  assert.equal(shanghaiNumber(D('S20 S20 D20')), 0);
+});
+
+// 301 double-out:
+// A1: T20 T20 T20 = 180 (-> 121)        B1: Miss, Bounceout, T1 (-> 298)
+// A2: S1 Miss Miss (-> 120)              B2: S20 S1 S5 = classic (-> 272)
+// A3: S20 T20 D20 = 120 Shanghai checkout
+const x01Fun = {
+  match: {
+    id: 'f1', finishedAt: '2026-12-04T12:00:00Z', variant: 'X01',
+    settings: { baseScore: 301, outMode: 'Double' },
+    players: [{ id: 'a', name: 'Ann', userId: 'ua' }, { id: 'b', name: 'Bob', userId: 'ub' }],
+    winner: 0,
+    games: [{ turns: [
+      t('a', 'T20', 'T20', 'T20'), t('b', 'Miss', 'Bounceout', 'T1'),
+      t('a', 'S1', 'Miss', 'Miss'), t('b', 'S20', 'S1', 'S5'),
+      t('a', 'S20', 'T20', 'D20'),
+    ] }],
+  },
+};
+
+test('fun counters: misses, bounce-outs, T1, classics', () => {
+  const [A, B] = funLines(normalizeMatch(x01Fun));
+  assert.deepEqual([A.darts, A.misses, A.bounces, A.t1, A.classics, A.shanghais], [9, 2, 0, 0, 0, 1]);
+  assert.deepEqual([B.darts, B.misses, B.bounces, B.t1, B.classics], [6, 2, 1, 1, 1]);
+});
+
+test('achievements: 180, Shanghai checkout, bull finish, madhouse', () => {
+  const a = matchAchievements(normalizeMatch(x01Fun));
+  assert.deepEqual(a.map((x) => [x.p, x.type, x.value]), [[0, '180', null], [0, 'shanghaiOut', 120]]);
+  assert.equal(a[1].detail, 'S20 T20 D20');
+
+  const bull = normalizeMatch({ match: { id: 'f2', variant: 'X01', settings: { baseScore: 101 }, players: [{ name: 'a' }, { name: 'b' }], winner: 0,
+    games: [{ turns: [t(0, 'T17', 'Bull')] }] } });
+  assert.deepEqual(matchAchievements(bull).map((x) => [x.type, x.value]), [['tonOut', 101], ['bullFinish', 101]]);
+
+  const mad = normalizeMatch({ match: { id: 'f3', variant: 'X01', settings: { baseScore: 2 }, players: [{ name: 'a' }, { name: 'b' }], winner: 0,
+    games: [{ turns: [t(0, 'D1')] }] } });
+  assert.deepEqual(matchAchievements(mad).map((x) => x.type), ['madhouse']);
+});
+
+test('fun stats in computeStats: feed, counts, hidden players left out', () => {
+  const cfg = { minMatchesForRanking: 1, players: [{ id: 'bob', name: 'Bob', userIds: ['ub'], hidden: true }] };
+  const s = computeStats([normalizeMatch(x01Fun)], cfg);
+  assert.deepEqual(s.fun.achievements.map((a) => [a.name, a.type]), [['Ann', 'shanghaiOut'], ['Ann', '180']]);
+  const ann = s.fun.leaderboard.all.find((p) => p.name === 'Ann');
+  assert.deepEqual([ann.misses, ann.missPct, ann.t180, ann.tonOuts, ann.achievements], [2, 22.2, 1, 1, 2]);
+  assert.equal(s.fun.leaderboard.all.length, 1); // Bob is hidden
+  assert.equal(s.players['u:ua'].fun.achievements.length, 2);
+});
+
+// Cricket points: A: T20 T20 (B still open on 20) | B: T20 (closes 20) | A: T20 (both closed: nothing)
+const cricketPts = (mode, players = 2) => normalizeMatch({ match: {
+  id: 'cp', variant: 'Cricket', settings: { mode }, winner: 0,
+  players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }].slice(0, players),
+  games: [{ turns: [t(0, 'T20', 'T20'), t(1, 'T20'), t(0, 'T20')] }],
+} });
+
+test('cricket points: standard vs cut-throat', () => {
+  assert.deepEqual(cricketPoints(cricketPts('Standard')).map((x) => x.points), [60, 0]);
+  const ct = cricketPoints(cricketPts('Cut Throat'));
+  assert.deepEqual(ct.map((x) => [x.points, x.given]), [[0, 60], [60, 0]]);
+  // Three players: A's extra triple goes to both B and C; then B closes 20, A's last T20 still hits C.
+  const ct3 = cricketPoints(cricketPts('Cut Throat', 3));
+  assert.deepEqual(ct3.map((x) => [x.points, x.given]), [[0, 180], [60, 0], [120, 0]]);
+
+  const s = computeStats([cricketPts('Cut Throat')], { minMatchesForRanking: 1, guestMinMatches: 1 });
+  assert.deepEqual(s.fun.cutthroat.all.map((p) => [p.name, p.highScore, p.given]), [['B', 60, 0], ['A', 0, 60]]);
 });

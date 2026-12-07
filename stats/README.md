@@ -23,8 +23,22 @@ The site has tabs for the game type and for "All time" / "Last 30 days".
 | **X01** | win %, 3-dart average, first-9 average, checkout % (checkouts ÷ darts thrown with a double finish on), highest checkout, best 501 leg, 180s/140+/100+ |
 | **Cricket** | win %, leg %, marks per round (MPR), 5+/7+/9-mark rounds, triples, bull marks, best match MPR |
 | **Bermuda** | win %, average and best final score, hit % (darts on the round's target), halvings per game, best round |
+| **Cricket, cut-throat** | extra table on the Cricket tab: highest score (most points taken in one leg), average score, points dealt to others |
+| **Fun** (all game types) | misses (incl. bounce-outs), miss %, bounce-outs, T1s, classics, double/triple classics, Shanghais, 180s, 100+ checkouts, bull finishes, plus an **achievements feed** |
 
-Other game types (Shanghai, ATC, …) are stored and appear in a player's total match count, but don't get their own tab.
+Other game types (Shanghai, ATC, …) are stored and appear in a player's total match count and the Fun stats, but don't get their own tab.
+
+**Fun definitions**
+- **Classic:** S20, S1 and S5 in one turn, in any order. **Double classic:** D20 D1 D5. **Triple classic:** T20 T1 T5.
+- **Shanghai:** single, double and treble of the same number in one turn.
+- **Miss:** any dart Autodarts records as a miss, including bounce-outs.
+- **Achievements:** 180 · 100+ checkout · 170 "Big Fish" · Shanghai checkout · bull finish · Madhouse (D1 finish)
+  · nine-darter · Shanghai · double/triple classic · hat trick (3 bulls) · 9-mark cricket round · Bermuda without halving.
+  The Fun tab shows the latest 5, with "show more" for up to 100.
+- **Cut-throat:** a Cricket game counts as cut-throat when its settings or name contain "cut throat".
+  Points are replayed from the darts: extra marks go to every opponent who still has that number open.
+
+All of these are defined in `src/stats.js` (`classicLevel`, `shanghaiNumber`, `matchAchievements`, `cricketPoints`).
 
 **Bermuda rules used:** 12, 13, 14, any double, 15, 16, 17, any triple, 18, 19, 20, 25 (any bull),
 bullseye. Hits add their value, and a round without a hit halves the score. If Autodarts includes its
@@ -64,7 +78,10 @@ npm test
    - `data/probe/match.json` has players, legs/games, turns and throws. `src/normalize.js` reads these.
      If the field names differ, only that file needs changes.
    - `data/probe/ws-log.jsonl` shows a board event when the match starts and finishes. `src/collector.js` reacts to `event: "start" | "finish"`.
-   - Also run the probe during a **Cricket** and a **Bermuda** game. Check the `variant` name and whether the
+   - Also run the probe during a **Cricket** game (including a cut-throat one) and a **Bermuda** game.
+     Throw a bounce-out if you can and check how it appears in `match.json`. The code counts any dart
+     that mentions "bounce".
+   - Check the `variant` name and settings of each game type. Also check whether the
      match has final `scores`.
 5. **Import history:** `npm run backfill`
 6. **GitHub Pages**
