@@ -29,6 +29,9 @@ NODE_MAJOR="$("$NODE" -p 'process.versions.node.split(".")[0]')"
 [ -d "$APP_DIR/node_modules" ] || echo "WARNING: node_modules is missing; run 'npm install' in $APP_DIR first."
 [ -w "$APP_DIR" ] || fail "$USER_NAME cannot write to $APP_DIR. Fix with: sudo chown -R $USER_NAME $(dirname "$APP_DIR")"
 
+! grep -qE '^(<<<<<<<|=======|>>>>>>>)' "$TEMPLATE" || fail "$TEMPLATE contains git conflict markers (<<<<<<< / >>>>>>>).
+Restore it with:  git checkout origin/main -- deploy/teal-darts-collector.service"
+
 UNIT="$(sed \
   -e '/^# /d' \
   -e "s#__USER__#$USER_NAME#" \
