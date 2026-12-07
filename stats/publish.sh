@@ -9,6 +9,7 @@ cd "$(dirname "$0")"
 : "${PAGES_REPO:?Set PAGES_REPO in .env, e.g. git@github.com:your-org/teal-darts.git}"
 BRANCH="${PAGES_BRANCH:-gh-pages}"
 STATE_DIR="${DATA_DIR:-data}"
+mkdir -p "$STATE_DIR"   # first run may happen before any match is stored
 
 node src/build.js
 
