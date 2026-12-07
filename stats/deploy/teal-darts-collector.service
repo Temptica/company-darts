@@ -5,7 +5,6 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-<<<<<<< HEAD
 # Template: install it with  bash deploy/install-service.sh  (fills in everything below).
 # - __USER__     the Linux user that owns the repo folder and has the GitHub SSH key
 # - __WORKDIR__  this stats/ folder
@@ -15,12 +14,6 @@ User=__USER__
 WorkingDirectory=__WORKDIR__
 Environment=PATH=__NODE_DIR__:/usr/local/bin:/usr/bin:/bin
 ExecStart=__NODE__ src/collector.js
-=======
-# Adjust user and path to where you cloned the repo (this app lives in its stats/ folder).
-User=teal-patners
-WorkingDirectory=/opt/company-darts/stats
-ExecStart=/usr/bin/env node src/collector.js
->>>>>>> f3bbc28 (changes)
 Restart=always
 RestartSec=10
 
