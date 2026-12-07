@@ -46,6 +46,8 @@ npm test
 
 ## Set up on the darts laptop
 
+> **Step-by-step guide with every command, including the GitHub deploy key: [SETUP.md](SETUP.md).**
+
 1. **Install Node 20+.** Ubuntu's own package is often too old, so use NodeSource or `nvm`:
    ```bash
    curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs
