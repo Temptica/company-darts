@@ -1,5 +1,6 @@
 {
   "minMatchesForRanking": 3,
+  "minMatchesForRating": 20,
   "guestMinMatches": 3,
   "publishUnconfiguredAccounts": true,
   "players": [

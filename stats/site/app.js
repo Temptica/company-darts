@@ -17,13 +17,15 @@
     const d = Math.floor((Date.now() - Date.parse(iso)) / 86400000);
     return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`;
   };
+  // Elo is shown greyed out with a ? until the player has S.minMatchesForRating matches of that game.
+  const ratingText = (v, rated) => (v == null ? '–' : rated ? v : `<span class="provisional" title="Provisional: fewer than ${S.minMatchesForRating ?? 20} matches of this game">${v}?</span>`);
   const link = (key, name) => (key ? `<a class="player-link" href="#/player/${encodeURIComponent(key)}">${esc(name)}</a>` : esc(name));
   const form = (f) => `<span class="form" aria-label="Recent form">${(f || []).slice(-5).map((r) => `<span class="${r}" title="${r === 'W' ? 'Win' : 'Loss'}">${r}</span>`).join('')}</span>`;
 
   // ------------------------------------------------------------ per-game definitions
 
   const COMMON = [
-    { key: 'rating', label: 'Rating', fmt: num, title: 'Elo rating for this game (all-time)' },
+    { key: 'rating', label: 'Rating', fmt: (v, row) => ratingText(v, row.rated), title: 'Elo rating for this game (all-time). Greyed out = provisional: too few matches to mean much yet' },
     { key: 'matches', label: 'P', fmt: num, title: 'Matches played' },
     { key: 'wins', label: 'W', fmt: num, title: 'Matches won' },
     { key: 'legsWon', label: 'Legs', fmt: (v, row) => `${num(v)}<span class="muted">/${num(row.legsPlayed)}</span>`, title: 'Legs won / legs played', legsOnly: true },
@@ -332,7 +334,9 @@
     if (sort.key && cols.some((c) => c.key === sort.key)) {
       const dir = sort.asc ? 1 : -1;
       const cmp = (av, bv) => (av == null ? (bv == null ? 0 : 1) : bv == null ? -1 : (av - bv) * dir); // empty values last
-      rows.sort((a, b) => (b.ranked - a.ranked) || cmp(a[sort.key], b[sort.key]));
+      // Provisional ratings sort below established ones, whichever direction.
+      const rated = (a, b) => (sort.key === 'rating' ? (b.rated ?? true) - (a.rated ?? true) : 0);
+      rows.sort((a, b) => (b.ranked - a.ranked) || rated(a, b) || cmp(a[sort.key], b[sort.key]));
     }
     return rows;
   }
@@ -425,7 +429,7 @@
       const st = g[period];
       const matches = S.recentMatches.filter((m) => m.type === view && m.players.some((x) => x.key === key));
       body = `
-        <div class="muted">${G.label} rating ${g.rating} · ${form(g.form)}</div>
+        <div class="muted">${G.label} rating ${ratingText(g.rating, g.rated)}${g.rated === false ? ` (provisional until ${S.minMatchesForRating} matches, now ${g.all.matches})` : ''} · ${form(g.form)}</div>
         <div class="tiles">
           ${tile(['Win rate', pct(st.winRate), `${st.wins} W · ${st.losses} L`])}
           ${G.tiles(st).map(tile).join('')}

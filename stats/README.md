@@ -107,6 +107,7 @@ The site is **public**. Agree with the team on what gets shown.
 // (comments only for explanation here; the real file is plain JSON)
 {
   "minMatchesForRanking": 3,          // fewer matches = shown as "not ranked yet"
+  "minMatchesForRating": 20,          // fewer matches of a game = Elo shown greyed out as provisional
   "guestMinMatches": 3,               // account-less names below this count are shown as "Visitor"
   "publishUnconfiguredAccounts": true,// false = only players listed below are shown by name
   "players": [

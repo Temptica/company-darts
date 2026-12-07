@@ -100,6 +100,10 @@ test('computeStats: winrate, checkout %, identity merge and visitors', () => {
   assert.equal(s.records.x01.highestCheckout.value, 101);
   assert.equal(s.leaderboard.x01.all[0].key, 'm:bob');
   assert.ok(bob.rating > 1500 && ann.rating < 1500);
+  // one match is far below the default Elo cutoff (20): provisional everywhere
+  assert.equal(bob.rated, false);
+  assert.equal(s.leaderboard.x01.all[0].rated, false);
+  assert.equal(s.minMatchesForRating, 20);
   assert.equal(s.players['u:ua'].games.cricket, undefined);
 });
 

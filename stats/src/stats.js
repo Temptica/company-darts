@@ -454,6 +454,8 @@ export function computeStats(normalized, cfg = {}, { now = Date.now() } = {}) {
     .sort((a, b) => String(a.finishedAt).localeCompare(String(b.finishedAt)));
   const resolve = makeResolver(matches, cfg);
   const minMatches = cfg.minMatchesForRanking ?? 3;
+  // Elo needs more games than the leaderboard before it means much; below this it's "provisional".
+  const minRated = cfg.minMatchesForRating ?? 20;
   const periods = { all: () => true, d30: (m) => now - Date.parse(m.finishedAt) <= 30 * DAY };
   const types = Object.keys(GAMES);
 
@@ -601,6 +603,7 @@ export function computeStats(normalized, cfg = {}, { now = Date.now() } = {}) {
         const x = p.games[t];
         return [t, {
           rating: Math.round(x.rating),
+          rated: x.agg.all.matches >= minRated,
           all: finishAgg(GAMES[t], x.agg.all),
           d30: finishAgg(GAMES[t], x.agg.d30),
           form: x.history.slice(-10).map((h) => (h.won ? 'W' : 'L')),
@@ -624,6 +627,7 @@ export function computeStats(normalized, cfg = {}, { now = Date.now() } = {}) {
           key: p.key,
           name: p.name,
           rating: Math.round(p.games[t].rating),
+          rated: p.games[t].agg.all.matches >= minRated,
           ranked: p.games[t].agg[period].matches >= minMatches,
           form: p.games[t].history.slice(-5).map((h) => (h.won ? 'W' : 'L')),
           ...finishAgg(G, p.games[t].agg[period]),
@@ -660,6 +664,7 @@ export function computeStats(normalized, cfg = {}, { now = Date.now() } = {}) {
   return {
     generatedAt: new Date(now).toISOString(),
     minMatchesForRanking: minMatches,
+    minMatchesForRating: minRated,
     totals: {
       matches: matches.length,
       byType: counts,
