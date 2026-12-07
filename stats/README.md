@@ -97,6 +97,7 @@ npm test
    `journalctl -u teal-darts-collector -f`.
    The collector also publishes once at startup, so matches stored while it was down are not missed.
    `bash publish.sh` still works for a manual update, for example after you edit `players.json`.
+8. **Update the code later:** `bash deploy/update.sh` (git pull, `npm install`, refresh the service, restart).
 
 ## Players and privacy (`players.json`)
 
@@ -149,4 +150,4 @@ and connects to `wss://play.ws.autodarts.com/ms/v0/subscribe?code=…`.
 | `src/build.js` | Writes `site/stats.json` |
 | `site/` | Static website (plain HTML/JS/CSS) |
 | `publish.sh` | Build + force-push `site/` to `gh-pages` if anything changed |
-| `deploy/` | systemd units |
+| `deploy/` | systemd unit template, `install-service.sh` (install once), `update.sh` (pull + restart) |

@@ -113,8 +113,13 @@ You should see `subscribed to board …`. After a game you should see
 ## Updating the code later
 
 ```bash
-cd /opt/company-darts && git pull && cd stats && npm install && sudo systemctl restart teal-darts-collector
+cd /opt/company-darts/stats
+bash deploy/update.sh
 ```
+
+This pulls the latest code, runs `npm install`, updates the service and restarts the collector.
+Run it as your normal user (no `sudo` in front). It shows what changed and stops with a hint if
+`git pull` fails, for example because `players.json` was edited on the laptop.
 
 ---
 
