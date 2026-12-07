@@ -137,3 +137,14 @@ tr.sep td { font-size: .75rem; color: var(--text-2); background: var(--bg); padd
 .legend-row .l-pct { text-align: right; font-variant-numeric: tabular-nums; }
 .swatch { width: 12px; height: 12px; border-radius: 3px; }
 .dim { opacity: .3; }
+.top .left { display: flex; align-items: center; gap: 14px; }
+.live {
+  display: inline-flex; align-items: center; gap: 7px; text-decoration: none; font-size: .85rem; font-weight: 600;
+  padding: 5px 11px; border: 1px solid var(--border); border-radius: 999px; color: var(--text);
+}
+.live:hover { border-color: var(--critical); }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--critical); animation: live-pulse 1.6s ease-in-out infinite; }
+@keyframes live-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--critical) 55%, transparent); } 50% { box-shadow: 0 0 0 5px transparent; } }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+.top { flex-wrap: wrap; row-gap: 10px; }
+.brand, .live { white-space: nowrap; }
