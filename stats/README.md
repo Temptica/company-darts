@@ -91,9 +91,9 @@ npm test
      (Settings → Deploy keys) whose private key is on the laptop (`~/.ssh/`).
    - Run `bash publish.sh` once. That creates the `gh-pages` branch.
    - Repo Settings → Pages → Source: *Deploy from branch* → `gh-pages` / root.
-7. **Run it permanently:** `deploy/teal-darts-collector.service` is a template. Install it with the
-   command in [SETUP.md](SETUP.md) step 7: it fills in your username and the full path to `node`
-   (systemd doesn't see nvm or your shell's `PATH`). Then watch it with
+7. **Run it permanently:** `bash deploy/install-service.sh` (as your normal user). It fills in your
+   username, this folder and the full path to `node` in the service template (systemd doesn't see nvm
+   or your shell's `PATH`), installs and starts it. Then watch it with
    `journalctl -u teal-darts-collector -f`.
    The collector also publishes once at startup, so matches stored while it was down are not missed.
    `bash publish.sh` still works for a manual update, for example after you edit `players.json`.
