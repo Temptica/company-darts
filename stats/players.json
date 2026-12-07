@@ -3,12 +3,8 @@
   "guestMinMatches": 3,
   "publishUnconfiguredAccounts": true,
   "players": [
-    {
-      "id": "example",
-      "name": "Example Player",
-      "userIds": ["00000000-0000-0000-0000-000000000000"],
-      "aliases": ["Ex", "Example"],
-      "hidden": false
-    }
+    { "id": "jan", "name": "Jan VH", "aliases": ["JANVH", "Jan VH"] },
+    { "id": "kenneth", "name": "Kenneth", "userIds": ["da5f25b7-168b-40b6-a7bf-4b51a8533217"], "aliases": ["Kenneth"] },
+    { "id": "teal", "name": "Teal", "aliases": ["Teal"], "hidden": true }
   ]
 }
