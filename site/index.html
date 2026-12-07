@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Teal Darts — Stats</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <a href="#/" class="brand"><span class="dot"></span>Teal Darts</a>
+    <div class="controls">
+      <div class="seg" id="games" role="group" aria-label="Game">
+        <button data-game="x01">X01</button>
+        <button data-game="cricket">Cricket</button>
+        <button data-game="bermuda">Bermuda</button>
+      </div>
+      <div class="seg" id="periods" role="group" aria-label="Period">
+        <button data-period="all">All time</button>
+        <button data-period="d30">Last 30 days</button>
+      </div>
+    </div>
+  </header>
+  <main id="app"><p class="muted">Loading stats…</p></main>
+  <footer class="muted" id="foot"></footer>
+  <script src="app.js"></script>
+</body>
+</html>

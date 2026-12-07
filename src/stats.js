@@ -1,0 +1,471 @@
+// Pure stats computation: normalized matches + players config -> stats.json object.
+// Each game type (X01, Cricket, Bermuda) has its own per-match numbers, aggregates,
+// leaderboard, Elo rating, head-to-head and records.
+
+const DAY = 24 * 3600 * 1000;
+const round = (v, d = 1) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
+const ratio = (a, b, mul = 1, d = 1) => (b ? round((a / b) * mul, d) : null);
+const dartValue = (d) => d.n * d.m;
+
+/** A dart counts as a checkout attempt when the remaining score can be finished with one double. */
+export const onDouble = (rem) => rem === 50 || (rem > 0 && rem <= 40 && rem % 2 === 0);
+
+/** Per-player turns of a leg, with each player's own round number. */
+function legTurns(leg, i) {
+  return leg.turns.filter((t) => t.p === i);
+}
+
+// ================================================================ X01
+
+export function x01Lines(match) {
+  const lines = match.players.map(() => ({
+    legsPlayed: 0, legsWon: 0, darts: 0, points: 0, f9Darts: 0, f9Points: 0,
+    attempts: 0, checkouts: 0, highestCheckout: 0, t180: 0, t140: 0, t100: 0, bestLeg: null,
+  }));
+  for (const leg of match.legs) {
+    lines.forEach((L, i) => {
+      const turns = legTurns(leg, i);
+      if (!turns.length) return;
+      L.legsPlayed++;
+      let legDarts = 0;
+      turns.forEach((t, k) => {
+        legDarts += t.darts.length;
+        L.darts += t.darts.length;
+        L.points += t.pts;
+        if (k < 3) { L.f9Darts += t.darts.length; L.f9Points += t.pts; }
+        if (t.pts === 180) L.t180++;
+        else if (t.pts >= 140) L.t140++;
+        else if (t.pts >= 100) L.t100++;
+        if (match.outMode === 'Double') {
+          let rem = t.before;
+          for (const d of t.darts) {
+            if (onDouble(rem)) L.attempts++;
+            rem -= dartValue(d);
+          }
+        }
+        if (t.out) {
+          L.checkouts++;
+          L.highestCheckout = Math.max(L.highestCheckout, t.before);
+        }
+      });
+      if (leg.winner === i) {
+        L.legsWon++;
+        if (!L.bestLeg || legDarts < L.bestLeg) L.bestLeg = legDarts;
+      }
+    });
+  }
+  return lines.map((L) => ({ ...L, avg: L.darts ? (L.points / L.darts) * 3 : null }));
+}
+// Backwards-compatible name used by tests.
+export const matchLines = x01Lines;
+
+const X01 = {
+  label: 'X01',
+  lines: x01Lines,
+  metric: (L) => L.avg, // charted per match
+  summary: (L) => ({ legs: L.legsWon, stat: round(L.avg, 1) }),
+  sums: ['legsPlayed', 'legsWon', 'darts', 'points', 'f9Darts', 'f9Points', 'attempts', 'checkouts', 't180', 't140', 't100'],
+  extra: (A, L, m) => {
+    A.highestCheckout = Math.max(A.highestCheckout ?? 0, L.highestCheckout);
+    if (m.startScore === 501 && L.bestLeg && (!A.bestLeg501 || L.bestLeg < A.bestLeg501)) A.bestLeg501 = L.bestLeg;
+    if (L.avg != null && (A.bestMatchAvg == null || L.avg > A.bestMatchAvg)) A.bestMatchAvg = L.avg;
+  },
+  finish: (A) => ({
+    legsPlayed: A.legsPlayed,
+    legsWon: A.legsWon,
+    legWinRate: ratio(A.legsWon, A.legsPlayed, 100),
+    avg: ratio(A.points, A.darts, 3, 2),
+    first9: ratio(A.f9Points, A.f9Darts, 3, 2),
+    checkoutPct: ratio(A.checkouts, A.attempts, 100),
+    checkouts: A.checkouts,
+    doubleAttempts: A.attempts,
+    highestCheckout: A.highestCheckout || null,
+    t180: A.t180,
+    t140: A.t140,
+    t100: A.t100,
+    bestLeg501: A.bestLeg501 ?? null,
+    bestMatchAvg: round(A.bestMatchAvg, 2),
+    darts: A.darts,
+  }),
+  sortKey: 'avg',
+  records: [
+    { id: 'highestCheckout', value: (L) => L.highestCheckout || null },
+    { id: 'bestLeg501', value: (L, m) => (m.startScore === 501 ? L.bestLeg : null), lower: true },
+    { id: 'bestMatchAvg', value: (L) => (L.darts >= 9 ? round(L.avg, 2) : null) },
+    { id: 'most180sMatch', value: (L) => L.t180 || null },
+  ],
+};
+
+// ================================================================ Cricket
+
+const CRICKET_NUMBERS = new Set([15, 16, 17, 18, 19, 20, 25]);
+/** Marks a dart scores on the cricket board (single 1, double 2, triple 3; outer bull 1, bull 2). */
+export const cricketMarks = (d) => (d.m > 0 && CRICKET_NUMBERS.has(d.n) ? d.m : 0);
+
+export function cricketLines(match) {
+  const lines = match.players.map(() => ({
+    legsPlayed: 0, legsWon: 0, rounds: 0, darts: 0, marks: 0, triples: 0, bullMarks: 0,
+    r5: 0, r7: 0, r9: 0, bestRound: 0,
+  }));
+  for (const leg of match.legs) {
+    lines.forEach((L, i) => {
+      const turns = legTurns(leg, i);
+      if (!turns.length) return;
+      L.legsPlayed++;
+      if (leg.winner === i) L.legsWon++;
+      for (const t of turns) {
+        L.rounds++;
+        L.darts += t.darts.length;
+        let marks = 0;
+        for (const d of t.darts) {
+          const mk = cricketMarks(d);
+          marks += mk;
+          if (mk && d.n === 25) L.bullMarks += mk;
+          if (mk && d.m === 3) L.triples++;
+        }
+        L.marks += marks;
+        L.bestRound = Math.max(L.bestRound, marks);
+        if (marks === 9) L.r9++;
+        if (marks >= 7) L.r7++;
+        if (marks >= 5) L.r5++;
+      }
+    });
+  }
+  return lines.map((L) => ({ ...L, mpr: L.rounds ? L.marks / L.rounds : null }));
+}
+
+const CRICKET = {
+  label: 'Cricket',
+  lines: cricketLines,
+  metric: (L) => L.mpr,
+  summary: (L) => ({ legs: L.legsWon, stat: round(L.mpr, 2) }),
+  sums: ['legsPlayed', 'legsWon', 'rounds', 'darts', 'marks', 'triples', 'bullMarks', 'r5', 'r7', 'r9'],
+  extra: (A, L) => {
+    A.bestRound = Math.max(A.bestRound ?? 0, L.bestRound);
+    if (L.mpr != null && (A.bestMatchMpr == null || L.mpr > A.bestMatchMpr)) A.bestMatchMpr = L.mpr;
+  },
+  finish: (A) => ({
+    legsPlayed: A.legsPlayed,
+    legsWon: A.legsWon,
+    legWinRate: ratio(A.legsWon, A.legsPlayed, 100),
+    mpr: ratio(A.marks, A.rounds, 1, 2),
+    marks: A.marks,
+    rounds: A.rounds,
+    triples: A.triples,
+    bullMarks: A.bullMarks,
+    r5: A.r5,
+    r7: A.r7,
+    r9: A.r9,
+    bestRound: A.bestRound || null,
+    bestMatchMpr: round(A.bestMatchMpr, 2),
+  }),
+  sortKey: 'mpr',
+  records: [
+    { id: 'bestMatchMpr', value: (L) => (L.rounds >= 3 ? round(L.mpr, 2) : null) },
+    { id: 'most9MarkRounds', value: (L) => L.r9 || null },
+    { id: 'mostTriplesMatch', value: (L) => L.triples || null },
+  ],
+};
+
+// ================================================================ Bermuda
+// Rounds: 12, 13, 14, any double, 15, 16, 17, any triple, 18, 19, 20, outer bull (any bull), bullseye.
+// Hits on the round's target add their value; a round without a hit halves the score.
+
+export const BERMUDA_TARGETS = [12, 13, 14, 'D', 15, 16, 17, 'T', 18, 19, 20, 25, 50];
+export const BERMUDA_LABELS = ['12', '13', '14', 'Double', '15', '16', '17', 'Triple', '18', '19', '20', '25', 'Bull'];
+
+export function bermudaDartPoints(target, d) {
+  if (!d.m) return 0;
+  if (target === 'D') return d.m === 2 ? dartValue(d) : 0;
+  if (target === 'T') return d.m === 3 ? dartValue(d) : 0;
+  if (target === 50) return d.n === 25 && d.m === 2 ? 50 : 0;
+  return d.n === target ? dartValue(d) : 0;
+}
+
+export function bermudaLines(match) {
+  const lines = match.players.map(() => ({
+    score: 0, rounds: 0, darts: 0, hits: 0, halvings: 0, bestRound: 0,
+  }));
+  for (const leg of match.legs) {
+    lines.forEach((L, i) => {
+      let score = 0;
+      legTurns(leg, i).slice(0, BERMUDA_TARGETS.length).forEach((t, r) => {
+        const target = BERMUDA_TARGETS[r];
+        let pts = 0;
+        for (const d of t.darts) {
+          const p = bermudaDartPoints(target, d);
+          if (p) { L.hits++; pts += p; }
+        }
+        L.rounds++;
+        L.darts += t.darts.length;
+        if (pts) {
+          score += pts;
+          L.bestRound = Math.max(L.bestRound, pts);
+        } else {
+          score = Math.floor(score / 2);
+          L.halvings++;
+        }
+      });
+      L.score += score;
+    });
+  }
+  // Trust Autodarts' own final points when it provides them.
+  if (match.finalScores) lines.forEach((L, i) => { L.score = match.finalScores[i]; });
+  return lines;
+}
+
+const BERMUDA = {
+  label: 'Bermuda',
+  lines: bermudaLines,
+  metric: (L) => L.score,
+  summary: (L) => ({ legs: null, stat: L.score }),
+  sums: ['score', 'rounds', 'darts', 'hits', 'halvings'],
+  extra: (A, L) => {
+    A.bestRound = Math.max(A.bestRound ?? 0, L.bestRound);
+    A.bestScore = Math.max(A.bestScore ?? 0, L.score);
+  },
+  finish: (A) => ({
+    avgScore: ratio(A.score, A.matches, 1, 0),
+    bestScore: A.bestScore ?? null,
+    hitRate: ratio(A.hits, A.darts, 100),
+    halvingsPerGame: ratio(A.halvings, A.matches, 1, 1),
+    bestRound: A.bestRound || null,
+    hits: A.hits,
+    darts: A.darts,
+  }),
+  sortKey: 'avgScore',
+  records: [
+    { id: 'bestScore', value: (L) => L.score || null },
+    { id: 'bestRound', value: (L) => L.bestRound || null },
+  ],
+};
+
+export const GAMES = { x01: X01, cricket: CRICKET, bermuda: BERMUDA };
+
+// ================================================================ identity
+
+export function makeResolver(matches, cfg = {}) {
+  const members = cfg.players ?? [];
+  const byUser = new Map();
+  const byName = new Map();
+  for (const m of members) {
+    for (const u of m.userIds ?? []) byUser.set(u, m);
+    for (const n of [m.name, ...(m.aliases ?? [])]) if (n) byName.set(n.toLowerCase(), m);
+  }
+  const guestMin = cfg.guestMinMatches ?? 3;
+  const publishAccounts = cfg.publishUnconfiguredAccounts ?? true;
+
+  // Count appearances of unconfigured guest names, to tell regulars from one-off visitors.
+  const guestCounts = new Map();
+  for (const mt of matches) {
+    for (const p of mt.players) {
+      if (p.userId || byName.has(p.name.toLowerCase())) continue;
+      const k = p.name.toLowerCase();
+      guestCounts.set(k, (guestCounts.get(k) ?? 0) + 1);
+    }
+  }
+
+  return (p) => {
+    const member = (p.userId && byUser.get(p.userId)) || byName.get(p.name.toLowerCase());
+    if (member) {
+      return member.hidden
+        ? { key: `m:${member.id}`, name: 'Anonymous', kind: 'hidden' }
+        : { key: `m:${member.id}`, name: member.name, kind: 'member' };
+    }
+    if (p.userId) {
+      return publishAccounts
+        ? { key: `u:${p.userId}`, name: p.name, kind: 'member' }
+        : { key: `u:${p.userId}`, name: 'Anonymous', kind: 'hidden' };
+    }
+    const k = p.name.toLowerCase();
+    if ((guestCounts.get(k) ?? 0) >= guestMin) return { key: `g:${k}`, name: p.name, kind: 'member' };
+    return { key: `v:${k}`, name: 'Visitor', kind: 'visitor' };
+  };
+}
+
+// ================================================================ main
+
+function emptyAgg() {
+  return { matches: 0, wins: 0 };
+}
+
+function addLine(G, A, L, won, match) {
+  A.matches++;
+  if (won) A.wins++;
+  for (const k of G.sums) A[k] = (A[k] ?? 0) + L[k];
+  G.extra(A, L, match);
+}
+
+function finishAgg(G, A) {
+  return {
+    matches: A.matches,
+    wins: A.wins,
+    losses: A.matches - A.wins,
+    winRate: ratio(A.wins, A.matches, 100),
+    ...G.finish(A),
+  };
+}
+
+export function computeStats(normalized, cfg = {}, { now = Date.now() } = {}) {
+  const matches = normalized
+    .filter((m) => m.players.length >= 2 && m.winner >= 0)
+    .sort((a, b) => String(a.finishedAt).localeCompare(String(b.finishedAt)));
+  const resolve = makeResolver(matches, cfg);
+  const minMatches = cfg.minMatchesForRanking ?? 3;
+  const periods = { all: () => true, d30: (m) => now - Date.parse(m.finishedAt) <= 30 * DAY };
+  const types = Object.keys(GAMES);
+
+  // key -> { name, kind, lastPlayed, overall:{all,d30}, games: { type: { agg:{all,d30}, rating, history, h2h } } }
+  const people = new Map();
+  const person = (id) => {
+    if (!people.has(id.key)) {
+      const games = Object.fromEntries(types.map((t) => [t, { agg: { all: emptyAgg(), d30: emptyAgg() }, rating: 1500, history: [], h2h: new Map() }]));
+      people.set(id.key, { ...id, lastPlayed: null, overall: { all: emptyAgg(), d30: emptyAgg() }, games });
+    }
+    return people.get(id.key);
+  };
+
+  const recent = [];
+  const records = Object.fromEntries(types.map((t) => [t, {}]));
+  const counts = Object.fromEntries([...types, 'other'].map((t) => [t, 0]));
+
+  for (const m of matches) {
+    const ids = m.players.map(resolve);
+    const ps = ids.map(person);
+    const G = GAMES[m.type];
+    counts[G ? m.type : 'other']++;
+
+    ps.forEach((p, i) => {
+      p.lastPlayed = m.finishedAt;
+      for (const [name, test] of Object.entries(periods)) {
+        if (!test(m)) continue;
+        p.overall[name].matches++;
+        if (i === m.winner) p.overall[name].wins++;
+      }
+    });
+
+    let lines = null;
+    if (G) {
+      lines = G.lines(m);
+      const g = ps.map((p) => p.games[m.type]);
+
+      // Elo per game type: winner vs every other player, K split over opponents.
+      const K = 32 / (ps.length - 1);
+      const w = g[m.winner];
+      const deltas = g.map(() => 0);
+      g.forEach((x, i) => {
+        if (i === m.winner || x === w) return;
+        const d = K * (1 - 1 / (1 + 10 ** ((x.rating - w.rating) / 400)));
+        deltas[m.winner] += d;
+        deltas[i] -= d;
+      });
+      g.forEach((x, i) => { x.rating += deltas[i]; });
+
+      ps.forEach((p, i) => {
+        const won = i === m.winner;
+        const x = g[i];
+        for (const [name, test] of Object.entries(periods)) if (test(m)) addLine(G, x.agg[name], lines[i], won, m);
+        const metric = G.metric(lines[i]);
+        x.history.push({ date: m.finishedAt, matchId: m.id, won, value: metric == null ? null : round(metric, 2), rating: Math.round(x.rating) });
+        ps.forEach((o, j) => {
+          if (j === i || o.key === p.key) return;
+          const h = x.h2h.get(o.key) ?? { key: o.key, name: o.name, kind: o.kind, wins: 0, losses: 0 };
+          if (won) h.wins++;
+          else if (j === m.winner) h.losses++;
+          x.h2h.set(o.key, h);
+        });
+
+        if (p.kind === 'member') {
+          for (const r of G.records) {
+            const v = r.value(lines[i], m);
+            if (v == null) continue;
+            const cur = records[m.type][r.id];
+            if (!cur || (r.lower ? v < cur.value : v > cur.value)) {
+              records[m.type][r.id] = { value: v, name: p.name, key: p.key, date: m.finishedAt, matchId: m.id };
+            }
+          }
+        }
+      });
+    }
+
+    recent.push({
+      id: m.id,
+      date: m.finishedAt,
+      type: G ? m.type : 'other',
+      variant: m.type === 'x01' ? String(m.startScore) : m.variant,
+      winner: m.winner,
+      players: ps.map((p, i) => ({
+        key: p.kind === 'member' ? p.key : null,
+        name: p.name,
+        ...(G ? G.summary(lines[i]) : { legs: null, stat: m.finalScores?.[i] ?? null }),
+      })),
+    });
+  }
+
+  const visible = [...people.values()].filter((p) => p.kind === 'member');
+  const anonymizeH2h = (list) => list
+    .map((h) => (h.kind === 'member' ? h : { ...h, key: null, name: h.kind === 'visitor' ? 'Visitors' : 'Anonymous' }))
+    .reduce((acc, h) => {
+      const same = acc.find((a) => a.key === h.key && a.name === h.name);
+      if (same) { same.wins += h.wins; same.losses += h.losses; } else acc.push({ ...h });
+      return acc;
+    }, [])
+    .map(({ kind, ...h }) => h)
+    .sort((a, b) => b.wins + b.losses - (a.wins + a.losses));
+
+  const players = {};
+  for (const p of visible) {
+    const overallFinish = (A) => ({ matches: A.matches, wins: A.wins, losses: A.matches - A.wins, winRate: ratio(A.wins, A.matches, 100) });
+    players[p.key] = {
+      key: p.key,
+      name: p.name,
+      lastPlayed: p.lastPlayed,
+      overall: { all: overallFinish(p.overall.all), d30: overallFinish(p.overall.d30) },
+      games: Object.fromEntries(types.filter((t) => p.games[t].agg.all.matches).map((t) => {
+        const x = p.games[t];
+        return [t, {
+          rating: Math.round(x.rating),
+          all: finishAgg(GAMES[t], x.agg.all),
+          d30: finishAgg(GAMES[t], x.agg.d30),
+          form: x.history.slice(-10).map((h) => (h.won ? 'W' : 'L')),
+          history: x.history,
+          h2h: anonymizeH2h([...x.h2h.values()]),
+        }];
+      })),
+    };
+  }
+
+  const leaderboard = {};
+  for (const t of types) {
+    const G = GAMES[t];
+    leaderboard[t] = {};
+    for (const period of Object.keys(periods)) {
+      leaderboard[t][period] = visible
+        .filter((p) => p.games[t].agg[period].matches > 0)
+        .map((p) => ({
+          key: p.key,
+          name: p.name,
+          rating: Math.round(p.games[t].rating),
+          ranked: p.games[t].agg[period].matches >= minMatches,
+          form: p.games[t].history.slice(-5).map((h) => (h.won ? 'W' : 'L')),
+          ...finishAgg(G, p.games[t].agg[period]),
+        }))
+        .sort((a, b) => (b.ranked - a.ranked) || (b.winRate - a.winRate) || ((b[G.sortKey] ?? 0) - (a[G.sortKey] ?? 0)));
+    }
+  }
+
+  return {
+    generatedAt: new Date(now).toISOString(),
+    minMatchesForRanking: minMatches,
+    totals: {
+      matches: matches.length,
+      byType: counts,
+      darts: matches.reduce((s, m) => s + m.legs.reduce((t, l) => t + l.turns.reduce((u, x) => u + x.darts.length, 0), 0), 0),
+      players: visible.length,
+    },
+    leaderboard,
+    records,
+    players,
+    recentMatches: recent.slice(-40).reverse(),
+  };
+}

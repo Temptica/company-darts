@@ -1,0 +1,22 @@
+{
+  "name": "teal-darts-stats",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Collects Autodarts matches from the office board and publishes a stats site to GitHub Pages",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "probe": "node src/probe.js",
+    "collect": "node src/collector.js",
+    "backfill": "node src/backfill.js",
+    "build": "node src/build.js",
+    "sample": "node src/sample.js",
+    "serve": "node src/serve.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

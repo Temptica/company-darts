@@ -1,0 +1,44 @@
+// Loads .env (no dependency) and exposes settings.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function loadDotEnv(file) {
+  if (!fs.existsSync(file)) return;
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/i);
+    if (!m || line.trim().startsWith('#')) continue;
+    let v = m[2];
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+    if (!(m[1] in process.env)) process.env[m[1]] = v;
+  }
+}
+loadDotEnv(path.join(ROOT, '.env'));
+
+const env = (k, d) => process.env[k] ?? d;
+
+export const config = {
+  username: env('AUTODARTS_USERNAME'),
+  password: env('AUTODARTS_PASSWORD'),
+  boardId: env('AUTODARTS_BOARD_ID'),
+  // Keycloak client used for the password login. Must allow "direct access grants".
+  clientId: env('AUTODARTS_CLIENT_ID', 'autodarts-play'),
+  clientSecret: env('AUTODARTS_CLIENT_SECRET', ''),
+  authUrl: env('AUTODARTS_AUTH_URL', 'https://login.autodarts.io/realms/autodarts/protocol/openid-connect/token'),
+  apiUrl: env('AUTODARTS_API_URL', 'https://api.autodarts.io'),
+  wsUrl: env('AUTODARTS_WS_URL', 'wss://api.autodarts.io/ms/v0/subscribe'),
+  pollMinutes: Number(env('POLL_MINUTES', '15')),
+  dataDir: path.resolve(ROOT, env('DATA_DIR', 'data')),
+  siteDir: path.resolve(ROOT, env('SITE_DIR', 'site')),
+  playersFile: path.resolve(ROOT, env('PLAYERS_FILE', 'players.json')),
+};
+
+export function requireCredentials() {
+  const missing = ['username', 'password', 'boardId'].filter((k) => !config[k]);
+  if (missing.length) {
+    console.error(`Missing settings in .env: ${missing.map((k) => ({ username: 'AUTODARTS_USERNAME', password: 'AUTODARTS_PASSWORD', boardId: 'AUTODARTS_BOARD_ID' })[k]).join(', ')}`);
+    process.exit(1);
+  }
+}

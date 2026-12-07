@@ -1,0 +1,14 @@
+{
+  "minMatchesForRanking": 3,
+  "guestMinMatches": 3,
+  "publishUnconfiguredAccounts": true,
+  "players": [
+    {
+      "id": "example",
+      "name": "Example Player",
+      "userIds": ["00000000-0000-0000-0000-000000000000"],
+      "aliases": ["Ex", "Example"],
+      "hidden": false
+    }
+  ]
+}

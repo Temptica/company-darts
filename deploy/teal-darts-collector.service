@@ -1,0 +1,16 @@
+[Unit]
+Description=Teal Darts - Autodarts match collector
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Adjust user and path to where you cloned the repo.
+User=darts
+WorkingDirectory=/opt/teal-darts-stats
+ExecStart=/usr/bin/env node src/collector.js
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
