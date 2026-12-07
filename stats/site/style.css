@@ -149,3 +149,29 @@ tr.sep td { font-size: .75rem; color: var(--text-2); background: var(--bg); padd
 @media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
 .top { flex-wrap: wrap; row-gap: 10px; }
 .brand, .live { white-space: nowrap; }
+
+/* player search */
+.search input {
+  font: inherit; font-size: .85rem; padding: 6px 10px; width: 170px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text);
+}
+.search input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.search input.miss { border-color: #d64545; }
+
+/* progression chart */
+.prog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 22px; }
+.prog-head h2 { margin: 0; }
+.seg.small button { padding: 4px 10px; font-size: .8rem; }
+.chart .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: .8rem; color: var(--text-2); margin-bottom: 6px; }
+.chart .legend span { display: inline-flex; align-items: center; gap: 6px; }
+.chart .sw { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--series); }
+.chart .sw.dots { width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--series); opacity: .5; }
+.chart .sw.trend { border-top: 2px dashed var(--c2); }
+.chart .dots circle { fill: var(--series); fill-opacity: .42; }
+.chart .trend { fill: none; stroke: var(--c2); stroke-width: 2; stroke-dasharray: 6 4; }
+.chart .trend-sum { font-size: .85rem; margin: 6px 0 4px; }
+.chart .trend-sum b { color: var(--text); font-weight: 600; }
+.delta { font-weight: 600; padding: 1px 6px; border-radius: 6px; background: var(--grid); color: var(--text); }
+.delta.up::before { content: "▲ "; font-size: .7em; }
+.delta.down::before { content: "▼ "; font-size: .7em; }
+@media (max-width: 640px) { .search input { width: 100%; } .search { flex: 1 1 100%; } }

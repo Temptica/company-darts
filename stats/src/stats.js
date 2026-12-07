@@ -63,6 +63,8 @@ const X01 = {
   label: 'X01',
   lines: x01Lines,
   metric: (L) => L.avg, // charted per match
+  // Raw totals per match for the progression chart (so averages over several matches are weighted right).
+  raw: (L) => ({ pts: L.points, darts: L.darts, f9p: L.f9Points, f9d: L.f9Darts, co: L.checkouts, att: L.attempts }),
   summary: (L) => ({ legs: L.legsWon, stat: round(L.avg, 1) }),
   sums: ['legsPlayed', 'legsWon', 'darts', 'points', 'f9Darts', 'f9Points', 'attempts', 'checkouts', 't180', 't140', 't100'],
   extra: (A, L, m) => {
@@ -176,6 +178,7 @@ const CRICKET = {
   label: 'Cricket',
   lines: cricketLines,
   metric: (L) => L.mpr,
+  raw: (L) => ({ marks: L.marks, rounds: L.rounds, triples: L.triples }),
   summary: (L) => ({ legs: L.legsWon, stat: round(L.mpr, 2) }),
   sums: ['legsPlayed', 'legsWon', 'rounds', 'darts', 'marks', 'triples', 'bullMarks', 'r5', 'r7', 'r9'],
   extra: (A, L) => {
@@ -256,6 +259,7 @@ const BERMUDA = {
   label: 'Bermuda',
   lines: bermudaLines,
   metric: (L) => L.score,
+  raw: (L) => ({ score: L.score, hits: L.hits, darts: L.darts }),
   summary: (L) => ({ legs: null, stat: L.score }),
   sums: ['score', 'rounds', 'darts', 'hits', 'halvings'],
   extra: (A, L) => {
@@ -544,7 +548,7 @@ export function computeStats(normalized, cfg = {}, { now = Date.now() } = {}) {
         const x = g[i];
         for (const [name, test] of Object.entries(periods)) if (test(m)) addLine(G, x.agg[name], lines[i], won, m);
         const metric = G.metric(lines[i]);
-        x.history.push({ date: m.finishedAt, matchId: m.id, won, value: metric == null ? null : round(metric, 2), rating: Math.round(x.rating) });
+        x.history.push({ date: m.finishedAt, matchId: m.id, won, value: metric == null ? null : round(metric, 2), rating: Math.round(x.rating), s: G.raw(lines[i]) });
         ps.forEach((o, j) => {
           if (j === i || o.key === p.key) return;
           const h = x.h2h.get(o.key) ?? { key: o.key, name: o.name, kind: o.kind, wins: 0, losses: 0 };

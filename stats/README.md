@@ -20,6 +20,11 @@ The site opens on **Home**: the latest 3 achievements, recent matches, the top 5
 (matches, legs, players and a pie chart of legs per game type). The **X01**, **Cricket**, **Bermuda** and **Fun**
 tabs have the full leaderboards. "All time" / "Last 30 days" switches the period.
 
+Use **Find a player…** in the header to open anyone's page. The **Progression** chart there shows a stat over time
+(X01: 3-dart average, first 9, checkout %, rating; Cricket: MPR, triples per round, rating; Bermuda: score, hit %, rating):
+a dot per match, a line with the average of the last 10 matches (weighted by darts, so it's a real average),
+and a dashed straight trend line with how much it went up or down.
+
 | Game | Stats |
 |---|---|
 | **X01** | win %, 3-dart average, first-9 average, checkout % (checkouts ÷ darts thrown with a double finish on), highest checkout, best 501 leg, 180s/140+/100+ |

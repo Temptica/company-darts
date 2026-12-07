@@ -434,8 +434,7 @@
           ${tile(['Win rate', pct(st.winRate), `${st.wins} W · ${st.losses} L`])}
           ${G.tiles(st).map(tile).join('')}
         </div>
-        <h2>${G.chart}</h2>
-        <div class="card chart" id="chart"></div>
+        ${progressSection(view)}
         <div class="two-col">
           <div>
             <h2>Head to head</h2>
@@ -463,36 +462,145 @@
       <div class="muted">All games: ${o.matches} played · ${o.wins} won (${pct(o.winRate)}) · last played ${ago(p.lastPlayed)}</div>
       <h2 style="margin-top:18px">${G.label}</h2>
       ${body}`;
-    const el = document.getElementById('chart');
-    if (el) lineChart(el, g.history.filter((h) => h.value != null), G);
+    if (g) bindProgress(view, g.history.filter((h) => period !== 'd30' || Date.parse(h.date) >= Date.parse(S.generatedAt) - 30 * 86400000));
   }
 
-  // Single-series line chart with crosshair + tooltip. No legend: the heading names the series.
-  function lineChart(el, pts, G) {
-    if (pts.length < 2) { el.innerHTML = '<p class="muted">Not enough matches for a chart yet.</p>'; return; }
-    const W = el.clientWidth - 32, H = 260, m = { l: 40, r: 8, t: 10, b: 24 };
-    const vals = pts.map((p) => p.value);
-    const span = Math.max(...vals) - Math.min(...vals) || 1;
-    const step = 10 ** Math.floor(Math.log10(span / 4)) * ([1, 2, 5, 10].find((f) => (span / 4) / 10 ** Math.floor(Math.log10(span / 4)) <= f));
-    const lo = Math.max(0, Math.floor(Math.min(...vals) / step) * step);
-    const hi = Math.ceil(Math.max(...vals) / step) * step || step;
+  // ------------------------------------------------------------ progression chart
+
+  // What can be charted per game. A per-match value is num/den × mul from the match's raw totals
+  // (history[].s), so the smoothed line is a true average over several matches, not an average of averages.
+  const PROGRESS = {
+    x01: [
+      { id: 'avg', label: '3-dart average', num: 'pts', den: 'darts', mul: 3, d: 2 },
+      { id: 'first9', label: 'First 9', num: 'f9p', den: 'f9d', mul: 3, d: 2 },
+      { id: 'co', label: 'Checkout %', num: 'co', den: 'att', mul: 100, d: 1, unit: '%' },
+      { id: 'rating', label: 'Rating', d: 0 },
+    ],
+    cricket: [
+      { id: 'mpr', label: 'Marks per round', num: 'marks', den: 'rounds', mul: 1, d: 2 },
+      { id: 'triples', label: 'Triples per round', num: 'triples', den: 'rounds', mul: 1, d: 2 },
+      { id: 'rating', label: 'Rating', d: 0 },
+    ],
+    bermuda: [
+      { id: 'score', label: 'Final score', num: 'score', d: 0 },
+      { id: 'hit', label: 'Hit %', num: 'hits', den: 'darts', mul: 100, d: 1, unit: '%' },
+      { id: 'rating', label: 'Rating', d: 0 },
+    ],
+  };
+  const SMOOTH = 10; // smoothed line = average of the last 10 matches
+  const progressPick = JSON.parse(localStorage.getItem('progress') || '{}'); // chosen metric per game
+
+  /** Per-match value of metric M, or null when the match has nothing to measure (e.g. no darts at a double). */
+  function metricValue(h, M) {
+    if (M.id === 'rating') return h.rating;
+    const s = h.s || {};
+    if (!M.den) return s[M.num] ?? null;
+    return s[M.den] ? (s[M.num] / s[M.den]) * M.mul : null;
+  }
+
+  /** Average over the last SMOOTH matches up to i: summed totals for ratios, plain mean otherwise. */
+  function smoothed(pts, i, M) {
+    const win = pts.slice(Math.max(0, i - SMOOTH + 1), i + 1);
+    if (M.id === 'rating') return pts[i].v; // a rating is already a running number
+    if (!M.den) return win.reduce((t, p) => t + p.v, 0) / win.length;
+    const n = win.reduce((t, p) => t + p.h.s[M.num], 0), d = win.reduce((t, p) => t + p.h.s[M.den], 0);
+    return (n / d) * M.mul;
+  }
+
+  /** Least-squares straight line through the per-match values (x = match number). */
+  function trendLine(pts) {
+    const n = pts.length, mx = (n - 1) / 2, my = pts.reduce((t, p) => t + p.v, 0) / n;
+    let sxy = 0, sxx = 0;
+    pts.forEach((p, i) => { sxy += (i - mx) * (p.v - my); sxx += (i - mx) ** 2; });
+    const slope = sxx ? sxy / sxx : 0;
+    return (i) => my + slope * (i - mx);
+  }
+
+  function progressSection(view) {
+    const metrics = PROGRESS[view];
+    const id = metrics.some((M) => M.id === progressPick[view]) ? progressPick[view] : metrics[0].id;
+    return `
+      <div class="prog-head">
+        <h2>Progression</h2>
+        <div class="seg small" id="prog-metric" role="group" aria-label="Stat to chart">
+          ${metrics.map((M) => `<button data-metric="${M.id}" class="${M.id === id ? 'on' : ''}">${M.label}</button>`).join('')}
+        </div>
+      </div>
+      <div class="card chart" id="chart"></div>`;
+  }
+
+  function bindProgress(view, history) {
+    const el = document.getElementById('chart');
+    if (!el) return;
+    const draw = () => {
+      const metrics = PROGRESS[view];
+      const M = metrics.find((x) => x.id === progressPick[view]) ?? metrics[0];
+      document.querySelectorAll('#prog-metric button').forEach((b) => b.classList.toggle('on', b.dataset.metric === M.id));
+      progressChart(el, history, M);
+    };
+    document.querySelectorAll('#prog-metric button').forEach((b) => b.addEventListener('click', () => {
+      progressPick[view] = b.dataset.metric;
+      localStorage.setItem('progress', JSON.stringify(progressPick));
+      draw();
+    }));
+    draw();
+  }
+
+  // Dots = each match, solid line = average of the last 10 matches, dashed line = overall trend.
+  function progressChart(el, history, M) {
+    const f = (v) => (v == null ? '–' : `${Number(v).toFixed(M.d)}${M.unit || ''}`);
+    const pts = history.map((h) => ({ h, v: metricValue(h, M) })).filter((p) => p.v != null);
+    if (pts.length < 2) { el.innerHTML = `<p class="muted">Not enough matches with a ${esc(M.label.toLowerCase())} for a chart yet.</p>`; return; }
+    pts.forEach((p, i) => { p.s = smoothed(pts, i, M); });
+    const trend = pts.length >= 3 ? trendLine(pts) : null;
+    const isRating = M.id === 'rating';
+
+    const W = el.clientWidth - 32, H = 280, m = { l: 44, r: 10, t: 10, b: 24 };
+    const vals = pts.map((p) => p.v);
+    const min = Math.min(...vals), max = Math.max(...vals);
+    const span = max - min || 1;
+    const mag = 10 ** Math.floor(Math.log10(span / 4));
+    const step = mag * [1, 2, 5, 10].find((k) => span / 4 / mag <= k);
+    const lo = isRating ? Math.floor(min / step) * step : Math.max(0, Math.floor(min / step) * step);
+    const hi = Math.ceil(max / step) * step || step;
     const x = (i) => m.l + (i / (pts.length - 1)) * (W - m.l - m.r);
-    const y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
+    const y = (v) => m.t + (1 - (v - lo) / (hi - lo || 1)) * (H - m.t - m.b);
     const ticks = [];
     for (let v = lo; v <= hi + 1e-9; v += step) ticks.push(Math.round(v * 100) / 100);
-    const path = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join('');
+    const path = (fn) => pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(fn(p, i)).toFixed(1)}`).join('');
+    const mid = Math.floor((pts.length - 1) / 2);
+
+    let summary = '';
+    if (trend) {
+      const a = trend(0), b = trend(pts.length - 1), d = b - a;
+      const cls = Math.abs(d) < 10 ** -M.d ? '' : d > 0 ? 'up' : 'down';
+      summary = `Trend over ${pts.length} matches: <b>${f(a)}</b> → <b>${f(b)}</b>
+        <span class="delta ${cls}">${d >= 0 ? '+' : '−'}${f(Math.abs(d))}</span>`;
+      if (!isRating) summary += ` · last ${Math.min(SMOOTH, pts.length)} matches: <b>${f(pts[pts.length - 1].s)}</b>`;
+    }
+
     el.innerHTML = `
-      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(G.chart)}, ${pts.length} matches">
+      <div class="legend">
+        ${isRating ? '' : '<span><i class="sw dots"></i>Each match</span>'}
+        <span><i class="sw line"></i>${isRating ? 'Rating' : `Average of last ${SMOOTH} matches`}</span>
+        ${trend ? '<span><i class="sw trend"></i>Trend</span>' : ''}
+      </div>
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(M.label)} per match, ${pts.length} matches">
         <g class="grid">${ticks.map((t) => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/>`).join('')}</g>
-        <g class="axis">${ticks.map((t) => `<text x="${m.l - 6}" y="${y(t) + 4}" text-anchor="end">${t}</text>`).join('')}
-          <text x="${m.l}" y="${H - 4}">${date(pts[0].date)}</text>
-          <text x="${W - m.r}" y="${H - 4}" text-anchor="end">${date(pts[pts.length - 1].date)}</text></g>
-        <path class="line" d="${path}"/>
+        <g class="axis">${ticks.map((t) => `<text x="${m.l - 6}" y="${y(t) + 4}" text-anchor="end">${t}${M.unit || ''}</text>`).join('')}
+          <text x="${m.l}" y="${H - 4}">${date(pts[0].h.date)}</text>
+          ${pts.length > 6 ? `<text x="${x(mid)}" y="${H - 4}" text-anchor="middle">${date(pts[mid].h.date)}</text>` : ''}
+          <text x="${W - m.r}" y="${H - 4}" text-anchor="end">${date(pts[pts.length - 1].h.date)}</text></g>
+        ${isRating ? '' : `<g class="dots">${pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="4"/>`).join('')}</g>`}
+        <path class="line" d="${path((p) => p.s)}"/>
+        ${trend ? `<path class="trend" d="M${x(0)},${y(trend(0))}L${x(pts.length - 1)},${y(trend(pts.length - 1))}"/>` : ''}
         <line class="cross" y1="${m.t}" y2="${H - m.b}" visibility="hidden"/>
         <circle class="hover-dot" r="5" visibility="hidden"/>
         <rect x="${m.l}" y="0" width="${W - m.l - m.r}" height="${H}" fill="transparent"/>
       </svg>
-      <div class="tooltip" hidden></div>`;
+      <div class="tooltip" hidden></div>
+      ${summary ? `<div class="trend-sum muted">${summary}</div>` : ''}`;
+
     const svg = el.querySelector('svg');
     const cross = svg.querySelector('.cross'), dot = svg.querySelector('.hover-dot'), tip = el.querySelector('.tooltip');
     const hide = () => { cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); tip.hidden = true; };
@@ -503,12 +611,14 @@
       const i = Math.max(0, Math.min(pts.length - 1, Math.round(((px - m.l) / (W - m.l - m.r)) * (pts.length - 1))));
       const p = pts[i];
       cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible');
-      dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(p.value)); dot.setAttribute('visibility', 'visible');
-      tip.innerHTML = `${date(p.date)} · ${p.won ? 'Won' : 'Lost'}<br>${esc(G.chart.replace(/ per match$/, ''))} <b>${G.chartFmt(p.value)}</b>`;
+      dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(p.v)); dot.setAttribute('visibility', 'visible');
+      tip.innerHTML = `${date(p.h.date)} · ${p.h.won ? 'Won' : 'Lost'}<br>${esc(M.label)} <b>${f(p.v)}</b>`
+        + (isRating ? '' : `<br><span class="muted">Last ${Math.min(SMOOTH, i + 1)}:</span> ${f(p.s)}`)
+        + (trend ? `<br><span class="muted">Trend:</span> ${f(trend(i))}` : '');
       tip.hidden = false;
       const tx = (x(i) / W) * r.width + 16;
-      tip.style.left = `${Math.min(tx + 12, r.width - tip.offsetWidth)}px`;
-      tip.style.top = `${(y(p.value) / H) * r.height - 10}px`;
+      tip.style.left = `${Math.max(0, Math.min(tx + 12, r.width - tip.offsetWidth))}px`;
+      tip.style.top = `${(y(p.v) / H) * r.height + 20}px`;
     });
   }
 
@@ -570,6 +680,31 @@
     syncControls();
     route();
   }));
+  // Player search: native autocomplete (datalist); Enter or picking a name opens the player page.
+  const searchInput = document.getElementById('search-input');
+  function findPlayer(q) {
+    q = q.trim().toLowerCase();
+    if (!q || !S) return null;
+    const all = Object.values(S.players);
+    return all.find((p) => p.name.toLowerCase() === q)
+      ?? all.find((p) => p.name.toLowerCase().startsWith(q))
+      ?? all.find((p) => p.name.toLowerCase().includes(q));
+  }
+  function openSearch() {
+    const p = findPlayer(searchInput.value);
+    searchInput.classList.toggle('miss', !p && !!searchInput.value.trim());
+    if (!p) return;
+    searchInput.value = '';
+    searchInput.blur();
+    location.hash = `#/player/${encodeURIComponent(p.key)}`;
+  }
+  document.getElementById('search').addEventListener('submit', (e) => { e.preventDefault(); openSearch(); });
+  // Picking from the list fires an input event whose value is an exact name.
+  searchInput.addEventListener('input', () => {
+    searchInput.classList.remove('miss');
+    if (S && Object.values(S.players).some((p) => p.name === searchInput.value)) openSearch();
+  });
+
   syncControls();
   window.addEventListener('hashchange', () => { window.scrollTo(0, 0); route(); });
   window.addEventListener('resize', () => { if (location.hash.startsWith('#/player/')) route(); });
@@ -578,6 +713,8 @@
     .then((r) => r.json())
     .then((data) => {
       S = data;
+      document.getElementById('player-names').innerHTML = [...new Set(Object.values(S.players).map((p) => p.name))]
+        .sort((a, b) => a.localeCompare(b)).map((n) => `<option value="${esc(n)}">`).join('');
       document.getElementById('foot').textContent = `Updated ${new Date(S.generatedAt).toLocaleString()} · data from the office Autodarts board`;
       route();
     })

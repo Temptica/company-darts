@@ -16,6 +16,10 @@
         <span class="live-dot" aria-hidden="true"></span>Watch live</a>
     </div>
     <div class="controls">
+      <form class="search" id="search" role="search">
+        <input type="search" id="search-input" list="player-names" placeholder="Find a player…" aria-label="Find a player" autocomplete="off">
+        <datalist id="player-names"></datalist>
+      </form>
       <div class="seg" id="games" role="group" aria-label="Game">
         <button data-game="home">Home</button>
         <button data-game="x01">X01</button>
