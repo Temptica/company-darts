@@ -68,14 +68,29 @@ function playLeg(players, startScore, starter) {
       }
       const r = scoreTurn(rem[p], darts);
       rem[p] -= r.pts;
-      turns.push({ playerId: `p${p}`, throws: darts.map((d) => ({ segment: { name: segName(d), number: d.n, multiplier: d.m } })) });
+      turns.push({ playerId: `p${p}`, throws: darts.map(toThrow) });
       if (r.out) return { winner: p, turns };
     }
   }
   return { winner: -1, turns };
 }
 
-const toThrow = (d) => ({ segment: { name: segName(d), number: d.n, multiplier: d.m } });
+// Fake board position for a dart, deliberately in a different unit and orientation than the site uses
+// (mm / 200, y pointing down like screen coordinates) so the calibration in extras.js gets exercised.
+const ORDER = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+function coordsFor(d) {
+  const between = (a, b) => a + Math.random() * (b - a);
+  let r, deg;
+  if (!d.m) { r = between(171, 200); deg = Math.random() * 360; }
+  else if (d.n === 25) { r = d.m === 2 ? between(0, 6) : between(7, 15.5); deg = Math.random() * 360; }
+  else {
+    r = d.m === 3 ? between(100, 106) : d.m === 2 ? between(163, 169) : Math.random() < 0.45 ? between(17, 98) : between(108, 161);
+    deg = 90 - ORDER.indexOf(d.n) * 18 + between(-8, 8);
+  }
+  const a = (deg * Math.PI) / 180;
+  return { x: Math.round((r * Math.cos(a)) / 200 * 1e4) / 1e4, y: Math.round((-r * Math.sin(a)) / 200 * 1e4) / 1e4 };
+}
+const toThrow = (d) => ({ segment: { name: segName(d), number: d.n, multiplier: d.m }, coords: coordsFor(d) });
 
 // ---- Cricket: close 20..15 and bull; extra marks score while an opponent is still open.
 const CRICKET = [20, 19, 18, 17, 16, 15, 25];

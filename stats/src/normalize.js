@@ -49,8 +49,11 @@ function dartFromRaw(t) {
     }
   }
   if (n === 50) { n = 25; m = 2; }
-  if (!n || !m) return { n: 0, m: 0 }; // miss / outside
-  return { n, m };
+  // Position on the board, when Autodarts sends it (units/orientation are calibrated later, see extras.js).
+  const c = t.coords ?? t.coordinates ?? t.position;
+  const xy = c && Number.isFinite(Number(c.x)) && Number.isFinite(Number(c.y)) ? { x: Number(c.x), y: Number(c.y) } : {};
+  if (!n || !m) return { n: 0, m: 0, ...xy }; // miss / outside
+  return { n, m, ...xy };
 }
 
 const isDouble = (d) => d.m === 2;

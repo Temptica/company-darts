@@ -25,6 +25,19 @@ Use **Find a player…** in the header to open anyone's page. The **Progression*
 a dot per match, a line with the average of the last 10 matches (weighted by darts, so it's a real average),
 and a dashed straight trend line with how much it went up or down.
 
+**More on a player's page:** current and longest win streak, unlucky losses (lost with the higher average), collected
+achievement badges, and for X01: a **dartboard heatmap** (every dart's position when Autodarts sends x/y, otherwise per bed),
+**favourite and nemesis double** with hit % per double, **scoring bands** (60+/100+/140+ this month vs. last month),
+**checkout % per score left** (2–170) and a **personal bests** timeline. **Compare** (`#/compare`) puts two players side by side.
+
+**Home** starts with **This week** (player of the week = biggest X01 rating gain, best average, highest checkout, …).
+The **Office** tab has this month's table, **monthly champions** (best X01 average, from 5 matches), **most improved**
+(X01 average, last 30 days vs. before), biggest rating gain, **rivalries** (1-on-1 pairs from 3 games), unluckiest
+players and **when do we play** (matches per weekday and hour, time zone from `timeZone` in players.json, default Europe/Brussels).
+
+Dart positions: Autodarts' units and orientation aren't documented, so `src/extras.js` calibrates them from the data
+(scale from where doubles land, rotation from where 20s land, mirror check with 6).
+
 | Game | Stats |
 |---|---|
 | **X01** | win %, 3-dart average, first-9 average, checkout % (checkouts ÷ darts thrown with a double finish on), highest checkout, best 501 leg, 180s/140+/100+ |

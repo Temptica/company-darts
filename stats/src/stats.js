@@ -2,6 +2,8 @@
 // Each game type (X01, Cricket, Bermuda) has its own per-match numbers, aggregates,
 // leaderboard, Elo rating, head-to-head and records.
 
+import { extras } from './extras.js';
+
 const DAY = 24 * 3600 * 1000;
 const round = (v, d = 1) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
 const ratio = (a, b, mul = 1, d = 1) => (b ? round((a / b) * mul, d) : null);
@@ -595,6 +597,8 @@ export function computeStats(normalized, cfg = {}, { now = Date.now() } = {}) {
     .map(({ kind, ...h }) => h)
     .sort((a, b) => b.wins + b.losses - (a.wins + a.losses));
 
+  const ex = extras({ matches, resolve, people, x01Lines, now, timeZone: cfg.timeZone ?? 'Europe/Brussels' });
+
   const players = {};
   for (const p of visible) {
     const overallFinish = (A) => ({ matches: A.matches, wins: A.wins, losses: A.matches - A.wins, winRate: ratio(A.wins, A.matches, 100) });
@@ -617,6 +621,7 @@ export function computeStats(normalized, cfg = {}, { now = Date.now() } = {}) {
       })),
       fun: { all: finishFun(p.fun.all), d30: finishFun(p.fun.d30), achievements: p.achievements.slice(-50).reverse() },
       cutthroat: p.ct.all.games ? { all: finishCt(p.ct.all), d30: finishCt(p.ct.d30) } : null,
+      x: ex.players[p.key] ?? null,
     };
   }
 
@@ -677,6 +682,7 @@ export function computeStats(normalized, cfg = {}, { now = Date.now() } = {}) {
     },
     leaderboard,
     activity,
+    office: ex.office,
     fun,
     records,
     players,

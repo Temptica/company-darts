@@ -281,7 +281,8 @@
       .slice(0, 5);
     const goto = (g, text) => `<a href="#/" class="goto" data-goto="${g}">${text} →</a>`;
     app.innerHTML = `
-      <div class="section-head first"><h2>Latest achievements</h2>${goto('fun', 'All achievements')}</div>
+      ${recapSection()}
+      <div class="section-head"><h2>Latest achievements</h2>${goto('fun', 'All achievements')}</div>
       ${achievementList(feed, 3)}
       <div class="section-head"><h2>Recent matches</h2></div>
       ${matchTable(S.recentMatches.slice(0, 10))}
@@ -354,6 +355,7 @@
   function renderHome() {
     if (game === 'home') return renderOverview();
     if (game === 'fun') return renderFun();
+    if (game === 'office') return renderOffice();
     const G = GAMES[game];
     const cols = [...COMMON.filter((c) => !c.legsOnly || G.legs), ...G.cols]; // Bermuda is a single game, no legs
     const rows = leaderboardRows(cols);
@@ -415,7 +417,7 @@
     const p = S.players[key];
     if (!p) { app.innerHTML = '<a class="back" href="#/">← Leaderboard</a><p>Player not found.</p>'; return; }
     if (game === 'fun') return renderPlayerFun(p);
-    const view = game === 'home' ? 'x01' : game; // Home has no game of its own: show X01
+    const view = GAMES[game] ? game : 'x01'; // Home and Office have no game of their own: show X01
     const G = GAMES[view];
     const g = p.games[view];
     const o = p.overall[period];
@@ -435,6 +437,7 @@
           ${G.tiles(st).map(tile).join('')}
         </div>
         ${progressSection(view)}
+        ${view === 'x01' ? x01Extras(p) : ''}
         <div class="two-col">
           <div>
             <h2>Head to head</h2>
@@ -460,6 +463,7 @@
       <a class="back" href="#/">← Leaderboard</a>
       <h1>${esc(p.name)}</h1>
       <div class="muted">All games: ${o.matches} played · ${o.wins} won (${pct(o.winRate)}) · last played ${ago(p.lastPlayed)}</div>
+      ${playerTop(p)}
       <h2 style="margin-top:18px">${G.label}</h2>
       ${body}`;
     if (g) bindProgress(view, g.history.filter((h) => period !== 'd30' || Date.parse(h.date) >= Date.parse(S.generatedAt) - 30 * 86400000));
@@ -647,12 +651,354 @@
       ${achievementList(p.fun?.achievements, 50)}`;
   }
 
+  // ------------------------------------------------------------ extras: recap, office tab, player extras, compare
+
+  const monthName = (ym) => new Date(`${ym}-01T12:00:00Z`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const who = (x) => (x ? link(x.key, x.name) : '<span class="muted">–</span>');
+  const tileHtml = ([label, value, sub = '']) => `<div class="card tile"><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`;
+
+  /** "This week" on Home: who did what in the last 7 days. */
+  function recapSection() {
+    const r = S.office?.recap;
+    if (!r) return '';
+    const head = `<div class="section-head first"><h2>This week</h2><span class="muted small">${r.matches} matches · ${r.players} players · ${r.darts.toLocaleString()} darts</span></div>`;
+    if (!r.items.length) return `${head}<p class="muted">No matches in the last 7 days.</p>`;
+    return `${head}<div class="tiles recap">${r.items.map((x) => tileHtml([x.label, who(x), esc(x.value)])).join('')}</div>`;
+  }
+
+  // ---- Office tab
+
+  function renderOffice() {
+    const o = S.office;
+    if (!o) { app.innerHTML = '<p class="muted">No data yet.</p>'; return; }
+    const cur = o.monthly.find((m) => m.current);
+    const monthTable = cur?.table?.length ? `<div class="card table-wrap"><table>
+        <thead><tr><th class="rank">#</th><th class="l">Player</th><th>X01 avg</th><th>X01 matches</th><th>Matches</th><th>Wins</th></tr></thead>
+        <tbody>${cur.table.map((x, i) => `<tr class="${x.x01 >= 5 ? '' : 'unranked'}"><td class="rank">${x.x01 >= 5 ? i + 1 : ''}</td>
+          <td class="l">${link(x.key, x.name)}</td><td><b>${fmt(x.avg, 2)}</b></td><td>${x.x01}</td><td>${x.matches}</td><td>${x.wins}</td></tr>`).join('')}</tbody>
+      </table></div><p class="muted small">Ranked from 5 X01 matches this month. The month's best average becomes champion.</p>`
+      : '<p class="muted">No matches this month yet.</p>';
+
+    const champs = `<div class="card table-wrap"><table>
+        <thead><tr><th class="l">Month</th><th class="l">🏆 Champion (X01 avg)</th><th class="l">Most wins</th><th class="l">Most active</th><th>Matches</th><th>Darts</th></tr></thead>
+        <tbody>${o.monthly.map((m) => `<tr><td class="l">${monthName(m.month)}${m.current ? ' <span class="muted small">(so far)</span>' : ''}</td>
+          <td class="l">${m.champion ? `${who(m.champion)} <span class="muted">${fmt(m.champion.value, 2)}</span>` : '<span class="muted">–</span>'}</td>
+          <td class="l">${m.mostWins ? `${who(m.mostWins)} <span class="muted">${m.mostWins.value}</span>` : '–'}</td>
+          <td class="l">${m.mostActive ? `${who(m.mostActive)} <span class="muted">${m.mostActive.value}</span>` : '–'}</td>
+          <td>${m.matches}</td><td>${m.darts.toLocaleString()}</td></tr>`).join('')}</tbody>
+      </table></div>`;
+
+    const small = (rows, cols, empty) => `<div class="card table-wrap"><table>
+        <thead><tr><th class="l">Player</th>${cols.map(([l]) => `<th>${l}</th>`).join('')}</tr></thead>
+        <tbody>${rows.map((x) => `<tr><td class="l">${link(x.key, x.name)}</td>${cols.map(([, f]) => `<td>${f(x)}</td>`).join('')}</tr>`).join('')
+          || `<tr><td class="l muted" colspan="${cols.length + 1}">${empty}</td></tr>`}</tbody></table></div>`;
+    const signed = (v, d = 2) => (v == null ? '–' : `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(d)}`);
+
+    const rivals = o.rivalries.length ? `<div class="card table-wrap"><table>
+        <thead><tr><th class="l">Rivalry</th><th>Score</th><th>Games</th><th class="l">On a run</th><th class="l">Last game</th></tr></thead>
+        <tbody>${o.rivalries.map((r) => `<tr>
+          <td class="l">${link(r.a.key, r.a.name)} <span class="vs">vs</span> ${link(r.b.key, r.b.name)}</td>
+          <td><b>${r.a.wins} – ${r.b.wins}</b></td><td>${r.games}</td>
+          <td class="l">${r.streak.n >= 2 ? `${esc(r.streak.name)} ${r.streak.n}× 🔥` : '<span class="muted">–</span>'}</td>
+          <td class="l muted">${ago(r.last.date)}</td></tr>`).join('')}</tbody></table></div>
+        <p class="muted small">1-on-1 matches, all game types, from 3 games together. <a href="#/compare">Compare any two players →</a></p>`
+      : '<p class="muted">No pair has played 3 matches against each other yet.</p>';
+
+    app.innerHTML = `
+      <div class="section-head first"><h2>${cur ? monthName(cur.month) : 'This month'}</h2></div>
+      ${monthTable}
+      <h2>Monthly champions</h2>
+      ${champs}
+      <div class="two-col">
+        <div><h2>Most improved</h2>
+          ${small(o.improved, [['Now', (x) => fmt(x.now, 2)], ['Before', (x) => fmt(x.before, 2)], ['Change', (x) => `<b>${signed(x.delta)}</b>`]], 'Needs 5 X01 matches in the last 30 days and 5 before.')}
+          <p class="muted small">X01 average, last 30 days vs. everything before.</p></div>
+        <div><h2>Biggest rating gain</h2>
+          ${small(o.eloGain30.filter((x) => x.delta > 0), [['Change', (x) => `<b>${signed(x.delta, 0)}</b>`], ['Matches', (x) => x.matches]], 'No X01 matches in the last 30 days.')}
+          <p class="muted small">X01 rating change over the last 30 days.</p></div>
+      </div>
+      <h2>Rivalries</h2>
+      ${rivals}
+      <div class="two-col">
+        <div><h2>Unluckiest</h2>
+          ${small(o.unlucky, [['Losses', (x) => x.value]], 'Nobody yet.')}
+          <p class="muted small">X01 matches lost while throwing a higher average than the winner.</p></div>
+        <div><h2>When do we play?</h2>${activityGrid(o.activity)}</div>
+      </div>`;
+  }
+
+  /** Matches per weekday × hour, one hue light→dark (sequential). Only hours that ever had a match. */
+  function activityGrid(a) {
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const used = [...Array(24).keys()].filter((h) => a.grid.some((row) => row[h]));
+    if (!used.length) return '<p class="muted">No matches yet.</p>';
+    const hours = [...Array(used[used.length - 1] - used[0] + 1).keys()].map((k) => k + used[0]);
+    const max = Math.max(...a.grid.flat());
+    return `<div class="card heatgrid" style="--cols:${hours.length}">
+      <div></div>${hours.map((h) => `<div class="hh">${h}</div>`).join('')}
+      ${a.grid.map((row, d) => `<div class="dd">${days[d]}</div>${hours.map((h) => `<div class="cell" title="${days[d]} ${h}:00–${h + 1}:00 · ${row[h]} match${row[h] === 1 ? '' : 'es'}"
+        style="--v:${row[h] ? 0.15 + 0.85 * (row[h] / max) : 0}"></div>`).join('')}`).join('')}
+    </div><p class="muted small">Matches by start hour (${esc(a.timeZone)}). Stronger colour = more matches.</p>`;
+  }
+
+  // ---- player extras
+
+  const BADGE_ORDER = ['nineDarter', 'bigFish', '180', 'shanghaiOut', 'tonOut', 'bullFinish', 'madhouse', 'tripleClassic', 'doubleClassic', 'shanghai', 'hatTrick', 'nineMarks', 'bermudaClean'];
+  const BADGE_NAMES = {
+    nineDarter: 'Nine-darter', bigFish: 'Big Fish (170)', 180: '180', shanghaiOut: 'Shanghai checkout', tonOut: '100+ checkout',
+    bullFinish: 'Bull finish', madhouse: 'Madhouse', tripleClassic: 'Triple classic', doubleClassic: 'Double classic',
+    shanghai: 'Shanghai', hatTrick: 'Hat trick', nineMarks: '9-mark round', bermudaClean: 'Clean Bermuda',
+  };
+
+  function playerTop(p) {
+    const x = p.x;
+    if (!x) return '';
+    const st = x.streak;
+    const chips = [];
+    if (st.current) chips.push(`<span class="chip ${st.current.won ? 'good' : ''}">${st.current.won ? `🔥 ${st.current.n} win${st.current.n > 1 ? 's' : ''} in a row` : `${st.current.n} loss${st.current.n > 1 ? 'es' : ''} in a row`}</span>`);
+    if (st.longestWin > 1) chips.push(`<span class="chip">Longest win streak: ${st.longestWin}</span>`);
+    if (x.unlucky) chips.push(`<span class="chip" title="X01 matches lost while throwing a higher average than the winner">🍀 Unlucky losses: ${x.unlucky}</span>`);
+    chips.push(`<a class="chip link" href="#/compare/${encodeURIComponent(p.key)}">Compare with… →</a>`);
+    const badges = BADGE_ORDER.filter((k) => x.badges[k]).map((k) => {
+      const b = x.badges[k];
+      return `<div class="badge" title="${esc(BADGE_NAMES[k])}: ${b.count}× · first ${date(b.first)}"><span class="b-icon">${ACH[k][0]}</span>
+        <span class="b-name">${esc(BADGE_NAMES[k])}</span><span class="b-n">${b.count}×</span></div>`;
+    }).join('');
+    return `<div class="chips">${chips.join('')}</div>${badges ? `<div class="badges">${badges}</div>` : ''}`;
+  }
+
+  // Dartboard geometry (radius 1 = outer edge of the double ring), 20 on top, clockwise.
+  const BOARD = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+  const RING = { bull: 6.35 / 170, outerBull: 15.9 / 170, tIn: 99 / 170, tOut: 107 / 170, dIn: 162 / 170 };
+  const pt = (r, deg) => [r * Math.cos((deg * Math.PI) / 180), -r * Math.sin((deg * Math.PI) / 180)].map((v) => v.toFixed(4));
+  function wedge(r1, r2, a1, a2) {
+    const [x1, y1] = pt(r2, a1), [x2, y2] = pt(r2, a2), [x3, y3] = pt(r1, a2), [x4, y4] = pt(r1, a1);
+    return `M${x1},${y1}A${r2},${r2} 0 0 1 ${x2},${y2}L${x3},${y3}A${r1},${r1} 0 0 0 ${x4},${y4}Z`;
+  }
+  /** Board with every bed: fill(key) gives the fill opacity 0..1 for "n-m", title(key) its tooltip. */
+  function boardSvg(fill, title, overlay = '') {
+    const beds = [];
+    BOARD.forEach((n, i) => {
+      const mid = 90 - i * 18, a1 = mid + 9, a2 = mid - 9;
+      for (const [r1, r2, m] of [[RING.outerBull, RING.tIn, 1], [RING.tIn, RING.tOut, 3], [RING.tOut, RING.dIn, 1], [RING.dIn, 1, 2]]) {
+        const k = `${n}-${m}`;
+        beds.push(`<path d="${wedge(r1, r2, a1, a2)}" class="bed" style="--v:${fill(k)}"><title>${esc(title(k))}</title></path>`);
+      }
+    });
+    beds.push(`<circle r="${RING.outerBull}" class="bed" style="--v:${fill('25-1')}"><title>${esc(title('25-1'))}</title></circle>`);
+    beds.push(`<circle r="${RING.bull}" class="bed" style="--v:${fill('25-2')}"><title>${esc(title('25-2'))}</title></circle>`);
+    const nums = BOARD.map((n, i) => { const [x, y] = pt(1.1, 90 - i * 18); return `<text x="${x}" y="${y}" dy="0.035">${n}</text>`; }).join('');
+    return `<svg class="board" viewBox="-1.22 -1.22 2.44 2.44" role="img">${beds.join('')}<g class="nums">${nums}</g>${overlay}</svg>`;
+  }
+  const segLabel = (k) => { const [n, m] = k.split('-').map(Number); return n === 25 ? (m === 2 ? 'Bullseye' : 'Outer bull (25)') : `${'SDT'[m - 1]}${n}`; };
+
+  function heatSection(p) {
+    const h = p.x?.heat;
+    if (!h) return '';
+    const total = Object.values(h.seg).reduce((a, b) => a + b, 0);
+    if (!total) return '';
+    const useXY = S.office?.hasCoords && h.coords.length >= 30;
+    let svg;
+    if (useXY) {
+      const dots = `<g class="hits">${h.coords.map(([x, y]) => `<circle cx="${x}" cy="${-y}" r="0.022"/>`).join('')}</g>`;
+      svg = boardSvg(() => 0, (k) => segLabel(k), dots);
+    } else {
+      const max = Math.max(...Object.entries(h.seg).filter(([k]) => k !== 'miss').map(([, v]) => v));
+      svg = boardSvg((k) => (h.seg[k] ? 0.06 + 0.94 * (h.seg[k] / max) ** 0.75 : 0),
+        (k) => `${segLabel(k)}: ${h.seg[k] ?? 0} darts (${(((h.seg[k] ?? 0) / total) * 100).toFixed(1)}%)`);
+    }
+    const top = Object.entries(h.seg).filter(([k]) => k !== 'miss').sort((a, b) => b[1] - a[1]).slice(0, 5)
+      .map(([k, v]) => `<li><b>${segLabel(k)}</b> <span class="muted">${((v / total) * 100).toFixed(1)}%</span></li>`).join('');
+    return `<div class="card heat">
+      ${svg}
+      <div class="heat-side">
+        <div class="muted small">${useXY ? `Last ${h.coords.length} X01 darts, where they landed.` : `All ${total.toLocaleString()} X01 darts per bed. Stronger colour = more darts. Hover a bed for the numbers.`}</div>
+        <div class="muted small" style="margin-top:10px">Most hit</div><ol class="tight">${top}</ol>
+        <div class="muted small">Off the board: <b>${h.seg.miss ?? 0}</b> (${(((h.seg.miss ?? 0) / total) * 100).toFixed(1)}%)</div>
+      </div></div>`;
+  }
+
+  function doublesSection(p) {
+    const d = p.x?.doubles;
+    if (!d?.list.length) return '<p class="muted">No darts at a double yet.</p>';
+    const fav = d.favourite, nem = d.nemesis;
+    return `<div class="tiles two">
+        ${tileHtml(['💚 Favourite double', fav ? fav.target : '–', fav ? `${fav.hit} checkouts · ${pct(fav.pct)} of ${fav.att} darts` : ''])}
+        ${tileHtml(['💔 Nemesis double', nem ? nem.target : '–', nem ? `${pct(nem.pct)} of ${nem.att} darts` : 'needs 5 darts at one double'])}
+      </div>
+      <div class="card table-wrap" style="max-height:300px;overflow-y:auto;margin-top:12px"><table>
+        <thead><tr><th class="l">Double</th><th>Darts at it</th><th>Hit</th><th>Hit %</th></tr></thead>
+        <tbody>${d.list.map((x) => `<tr><td class="l">${x.target}</td><td>${x.att}</td><td>${x.hit}</td><td>${pct(x.pct)}</td></tr>`).join('')}</tbody>
+      </table></div>`;
+  }
+
+  function scoringSection(p) {
+    const b = p.x?.bands;
+    if (!b?.all.visits) return '';
+    const cols = [['All time', b.all], ['Last 30 days', b.d30], ['30 days before', b.prev30]];
+    const row = (label, k, f) => `<tr><td class="l">${label}</td>${cols.map(([, B]) => `<td>${B.visits ? f(B[k]) : '–'}</td>`).join('')}</tr>`;
+    const ph = p.x.phase;
+    return `<div class="card table-wrap"><table>
+        <thead><tr><th class="l">Visits (3 darts)</th>${cols.map(([l]) => `<th>${l}</th>`).join('')}</tr></thead>
+        <tbody>${row('60+', 'p60', pct)}${row('100+', 'p100', pct)}${row('140+', 'p140', pct)}${row('180s', 'n180', num)}${row('Visits', 'visits', num)}</tbody>
+      </table></div>
+      ${ph.early != null && ph.late != null ? `<p class="muted small">Scoring while more than 170 left: first half of the leg <b>${fmt(ph.early, 2)}</b>, second half <b>${fmt(ph.late, 2)}</b>
+        ${ph.late < ph.early - 3 ? '· fades a bit later in the leg' : ph.late > ph.early + 3 ? '· gets going later in the leg' : '· steady'}.</p>` : ''}`;
+  }
+
+  /** Checkout % per remaining score 2–170, one cell per score; empty = never had that score left. */
+  function checkoutSection(p) {
+    const list = p.x?.checkout ?? [];
+    if (!list.length) return '';
+    const by = new Map(list.map((c) => [c.score, c]));
+    const cells = [];
+    for (let s = 2; s <= 170; s++) {
+      const c = by.get(s);
+      const r = c ? c.outs / c.visits : 0;
+      cells.push(`<div class="cell ${c ? '' : 'none'}" style="--v:${c ? 0.1 + 0.9 * r : 0}" title="${s} left: ${c ? `checked out ${c.outs} of ${c.visits} times (${Math.round(r * 100)}%)` : 'never had it'}">${s}</div>`);
+    }
+    const tried = list.filter((c) => c.visits >= 3).sort((a, b) => b.outs / b.visits - a.outs / a.visits);
+    const bestFin = tried[0], worstFin = tried[tried.length - 1];
+    return `<div class="card co-grid">${cells.join('')}</div>
+      <p class="muted small">Each square is a score left at the start of a visit; stronger colour = checked out more often. Hover for the numbers.
+      ${bestFin ? ` Best finish: <b>${bestFin.score}</b> (${bestFin.outs}/${bestFin.visits}).` : ''}${worstFin && worstFin !== bestFin ? ` Worst: <b>${worstFin.score}</b> (${worstFin.outs}/${worstFin.visits}).` : ''}</p>`;
+  }
+
+  function pbSection(p) {
+    const list = p.x?.pbs ?? [];
+    if (!list.length) return '';
+    return `<div class="card feed" style="max-height:300px;overflow-y:auto">${list.map((b) => `<div class="ach"><span class="ach-icon" aria-hidden="true">📈</span><div>
+        <div><b>${esc(b.stat)}</b>: ${esc(b.value)} <span class="muted">(was ${esc(b.prev)})</span></div>
+        <div class="sub muted">${date(b.date)}</div></div></div>`).join('')}</div>`;
+  }
+
+  function x01Extras(p) {
+    if (!p.x) return '';
+    return `
+      <div class="two-col">
+        <div><h2>Dartboard</h2>${heatSection(p) || '<p class="muted">No X01 darts yet.</p>'}</div>
+        <div><h2>Doubles</h2>${doublesSection(p)}</div>
+      </div>
+      <div class="two-col">
+        <div><h2>Scoring</h2>${scoringSection(p) || '<p class="muted">No full visits yet.</p>'}</div>
+        <div><h2>Personal bests</h2>${pbSection(p) || '<p class="muted">No new bests yet.</p>'}</div>
+      </div>
+      <h2>Checkout by score</h2>${checkoutSection(p) || '<p class="muted">No checkout chances yet.</p>'}`;
+  }
+
+  // ---- compare two players
+
+  const CMP_ROWS = [
+    ['x01', 'X01', [['Rating', (g) => g.rating, 0], ['Matches', (g) => g.all.matches, 0, null], ['Win %', (g) => g.all.winRate, 1], ['3-dart average', (g) => g.all.avg, 2],
+      ['First 9', (g) => g.all.first9, 2], ['Checkout %', (g) => g.all.checkoutPct, 1], ['Highest checkout', (g) => g.all.highestCheckout, 0], ['180s', (g) => g.all.t180, 0]]],
+    ['cricket', 'Cricket', [['Rating', (g) => g.rating, 0], ['Matches', (g) => g.all.matches, 0, null], ['Win %', (g) => g.all.winRate, 1], ['Marks per round', (g) => g.all.mpr, 2]]],
+    ['bermuda', 'Bermuda', [['Rating', (g) => g.rating, 0], ['Matches', (g) => g.all.matches, 0, null], ['Win %', (g) => g.all.winRate, 1], ['Average score', (g) => g.all.avgScore, 0]]],
+  ];
+
+  function renderCompare(ka, kb) {
+    const all = Object.values(S.players).sort((a, b) => a.name.localeCompare(b.name));
+    const opts = (sel) => `<option value="">Pick a player…</option>${all.map((p) => `<option value="${esc(p.key)}" ${p.key === sel ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}`;
+    const A = S.players[ka], B = S.players[kb];
+    let body = '<p class="muted">Pick two players to compare.</p>';
+    if (A && B && A !== B) {
+      const h2h = Object.keys(GAMES).map((t) => A.games[t]?.h2h.find((h) => h.key === B.key)).filter(Boolean);
+      const w = h2h.reduce((s, h) => s + h.wins, 0), l = h2h.reduce((s, h) => s + h.losses, 0);
+      const rows = CMP_ROWS.filter(([t]) => A.games[t] || B.games[t]).map(([t, label, list]) => `
+        <tr class="grp"><td class="l" colspan="3">${label}</td></tr>
+        ${list.map(([name, f, d, better = 'high']) => {
+          const va = A.games[t] ? f(A.games[t]) : null, vb = B.games[t] ? f(B.games[t]) : null;
+          const win = better && va != null && vb != null && va !== vb ? (va > vb ? 'a' : 'b') : '';
+          const show = (v) => (v == null ? '–' : Number(v).toFixed(d));
+          return `<tr><td class="${win === 'a' ? 'better' : ''}">${show(va)}</td><td class="l mid">${name}</td><td class="l ${win === 'b' ? 'better' : ''}">${show(vb)}</td></tr>`;
+        }).join('')}`).join('');
+      body = `
+        <div class="card cmp-h2h"><span class="c1-dot"></span>${link(A.key, A.name)} <b>${w} – ${l}</b> ${link(B.key, B.name)}<span class="c2-dot"></span>
+          <div class="muted small">${w + l ? 'Head to head, all game types' : 'Never played each other'}</div></div>
+        <div class="card table-wrap"><table class="cmp">
+          <thead><tr><th>${esc(A.name)}</th><th class="l mid"></th><th class="l">${esc(B.name)}</th></tr></thead>
+          <tbody>${rows}</tbody></table></div>
+        <div class="prog-head"><h2>X01 progression</h2>
+          <div class="seg small" id="cmp-metric">${PROGRESS.x01.map((M) => `<button data-metric="${M.id}">${M.label}</button>`).join('')}</div></div>
+        <div class="card chart" id="cmp-chart"></div>`;
+    }
+    app.innerHTML = `
+      <a class="back" href="#/">← Leaderboard</a>
+      <h1>Compare</h1>
+      <div class="cmp-pick"><select id="cmp-a" aria-label="First player">${opts(ka)}</select><span class="vs">vs</span><select id="cmp-b" aria-label="Second player">${opts(kb)}</select></div>
+      ${body}`;
+    const go = () => { location.hash = `#/compare/${encodeURIComponent(document.getElementById('cmp-a').value)}/${encodeURIComponent(document.getElementById('cmp-b').value)}`; };
+    document.getElementById('cmp-a').addEventListener('change', go);
+    document.getElementById('cmp-b').addEventListener('change', go);
+    if (A && B && A !== B) {
+      const draw = () => {
+        const M = PROGRESS.x01.find((x) => x.id === progressPick.cmp) ?? PROGRESS.x01[0];
+        document.querySelectorAll('#cmp-metric button').forEach((b) => b.classList.toggle('on', b.dataset.metric === M.id));
+        compareChart(document.getElementById('cmp-chart'), [A, B], M);
+      };
+      document.querySelectorAll('#cmp-metric button').forEach((b) => b.addEventListener('click', () => {
+        progressPick.cmp = b.dataset.metric;
+        localStorage.setItem('progress', JSON.stringify(progressPick));
+        draw();
+      }));
+      draw();
+    }
+  }
+
+  /** Two players' last-10 averages over time (time axis, since they played different matches). */
+  function compareChart(el, ps, M) {
+    const f = (v) => (v == null ? '–' : `${Number(v).toFixed(M.d)}${M.unit || ''}`);
+    const series = ps.map((p) => {
+      const pts = (p.games.x01?.history ?? []).map((h) => ({ h, v: metricValue(h, M) })).filter((x) => x.v != null);
+      pts.forEach((x, i) => { x.s = smoothed(pts, i, M); x.t = Date.parse(x.h.date); });
+      return pts;
+    });
+    if (series.some((s) => s.length < 2)) { el.innerHTML = '<p class="muted">Both players need at least 2 X01 matches for a chart.</p>'; return; }
+    const W = el.clientWidth - 32, H = 280, m = { l: 44, r: 10, t: 10, b: 24 };
+    const vals = series.flat().map((x) => x.s);
+    const t0 = Math.min(...series.map((s) => s[0].t)), t1 = Math.max(...series.map((s) => s[s.length - 1].t));
+    const min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
+    const mag = 10 ** Math.floor(Math.log10(span / 4)), step = mag * [1, 2, 5, 10].find((k) => span / 4 / mag <= k);
+    const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step || step;
+    const x = (t) => m.l + ((t - t0) / (t1 - t0 || 1)) * (W - m.l - m.r);
+    const y = (v) => m.t + (1 - (v - lo) / (hi - lo || 1)) * (H - m.t - m.b);
+    const ticks = [];
+    for (let v = lo; v <= hi + 1e-9; v += step) ticks.push(Math.round(v * 100) / 100);
+    const colors = ['var(--c1)', 'var(--c2)'];
+    el.innerHTML = `
+      <div class="legend">${ps.map((p, i) => `<span><i class="sw" style="border-top-color:${colors[i]}"></i>${esc(p.name)}</span>`).join('')}
+        <span class="muted">${M.id === 'rating' ? 'rating after each match' : `average of last ${SMOOTH} matches`}</span></div>
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(M.label)}: ${ps.map((p) => esc(p.name)).join(' vs ')}">
+        <g class="grid">${ticks.map((t) => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/>`).join('')}</g>
+        <g class="axis">${ticks.map((t) => `<text x="${m.l - 6}" y="${y(t) + 4}" text-anchor="end">${t}${M.unit || ''}</text>`).join('')}
+          <text x="${m.l}" y="${H - 4}">${date(new Date(t0).toISOString())}</text>
+          <text x="${W - m.r}" y="${H - 4}" text-anchor="end">${date(new Date(t1).toISOString())}</text></g>
+        ${series.map((s, i) => `<path class="line" style="stroke:${colors[i]}" d="${s.map((p, k) => `${k ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.s).toFixed(1)}`).join('')}"/>`).join('')}
+        <line class="cross" y1="${m.t}" y2="${H - m.b}" visibility="hidden"/>
+        <rect x="${m.l}" y="0" width="${W - m.l - m.r}" height="${H}" fill="transparent"/>
+      </svg>
+      <div class="tooltip" hidden></div>`;
+    const svg = el.querySelector('svg'), cross = svg.querySelector('.cross'), tip = el.querySelector('.tooltip');
+    svg.addEventListener('mouseleave', () => { cross.setAttribute('visibility', 'hidden'); tip.hidden = true; });
+    svg.addEventListener('mousemove', (e) => {
+      const r = svg.getBoundingClientRect();
+      const t = t0 + (((e.clientX - r.left) / r.width) * W - m.l) / (W - m.l - m.r) * (t1 - t0);
+      const at = series.map((s) => [...s].reverse().find((p) => p.t <= t)); // value as it stood at that date
+      cross.setAttribute('x1', x(t)); cross.setAttribute('x2', x(t)); cross.setAttribute('visibility', 'visible');
+      tip.innerHTML = `${date(new Date(t).toISOString())}${ps.map((p, i) => `<br><i class="sw" style="border-top-color:${colors[i]}"></i>${esc(p.name)} <b>${at[i] ? f(at[i].s) : '–'}</b>`).join('')}`;
+      tip.hidden = false;
+      tip.style.left = `${Math.max(0, Math.min(((e.clientX - r.left) + 16), r.width - tip.offsetWidth))}px`;
+      tip.style.top = '30px';
+    });
+  }
+
   // ------------------------------------------------------------ routing & controls
 
   function route() {
     if (!S) return;
     const m = location.hash.match(/^#\/player\/(.+)$/);
+    const c = location.hash.match(/^#\/compare(?:\/([^/]*))?(?:\/([^/]*))?$/);
     if (m) renderPlayer(decodeURIComponent(m[1]));
+    else if (c) renderCompare(decodeURIComponent(c[1] ?? ''), decodeURIComponent(c[2] ?? ''));
     else renderHome();
   }
 
