@@ -20,6 +20,8 @@
   // Elo is shown greyed out with a ? until the player has S.minMatchesForRating matches of that game.
   const ratingText = (v, rated) => (v == null ? '–' : rated ? v : `<span class="provisional" title="Provisional: fewer than ${S.minMatchesForRating ?? 20} matches of this game">${v}?</span>`);
   const link = (key, name) => (key ? `<a class="player-link" href="#/player/${encodeURIComponent(key)}">${esc(name)}</a>` : esc(name));
+  // Link to the match page (matches/<id>.json is loaded when it opens).
+  const mlink = (id, html, title = 'Match details') => (id ? `<a class="match-link" href="#/match/${encodeURIComponent(id)}" title="${title}">${html}</a>` : html);
   const form = (f) => `<span class="form" aria-label="Recent form">${(f || []).slice(-5).map((r) => `<span class="${r}" title="${r === 'W' ? 'Win' : 'Loss'}">${r}</span>`).join('')}</span>`;
 
   // ------------------------------------------------------------ per-game definitions
@@ -142,7 +144,7 @@
       const [icon, text] = ACH[a.type] ?? ['⭐', () => a.type];
       return `<div class="ach"><span class="ach-icon" aria-hidden="true">${icon}</span><div>
         <div>${link(a.key, a.name)} ${esc(text(a))}</div>
-        <div class="sub muted">${a.detail ? `${esc(a.detail)} · ` : ''}${esc(a.variant)} · ${ago(a.date)}</div>
+        <div class="sub muted">${a.detail ? `${esc(a.detail)} · ` : ''}${esc(a.variant)} · ${mlink(a.matchId, ago(a.date))}</div>
       </div></div>`;
     }).join('')}</div>`;
   }
@@ -349,7 +351,7 @@
       const rec = r[id];
       return `<div class="card tile"><div class="label">${label}</div>
         <div class="value">${rec ? esc(rec.value) + unit : '–'}</div>
-        <div class="sub">${rec ? `${link(rec.key, rec.name)} · ${date(rec.date)}` : 'not set yet'}</div></div>`;
+        <div class="sub">${rec ? `${link(rec.key, rec.name)} · ${mlink(rec.matchId, date(rec.date))}` : 'not set yet'}</div></div>`;
     }).join('');
   }
 
@@ -405,8 +407,8 @@
       <thead><tr><th class="l">Date</th><th class="l">Game</th><th class="l">${head}</th></tr></thead>
       <tbody>${list.map((m) => {
         const G = GAMES[m.type];
-        return `<tr>
-        <td class="l muted">${date(m.date)}</td>
+        return `<tr class="clickable" data-match="${esc(m.id)}">
+        <td class="l muted">${mlink(m.id, date(m.date))}</td>
         <td class="l">${esc(m.variant)}</td>
         <td class="l">${m.players.map((p, i) => `<span class="${i === m.winner ? 'winner' : ''}">${link(p.key, p.name)} ${G ? G.matchStat(p) : ''}</span>`).join('<span class="vs">vs</span>')}</td>
       </tr>`;
@@ -453,7 +455,7 @@
             <h2>Results</h2>
             <div class="card table-wrap" style="max-height:420px;overflow-y:auto"><table>
               <thead><tr><th class="l">Date</th><th class="l">Result</th><th>${G === GAMES.bermuda ? 'Score' : G === GAMES.cricket ? 'MPR' : 'Avg'}</th><th>Rating</th></tr></thead>
-              <tbody>${[...g.history].reverse().slice(0, 50).map((h) => `<tr><td class="l muted">${date(h.date)}</td>
+              <tbody>${[...g.history].reverse().slice(0, 50).map((h) => `<tr class="clickable" data-match="${esc(h.matchId)}"><td class="l muted">${mlink(h.matchId, date(h.date))}</td>
                 <td class="l">${form([h.won ? 'W' : 'L'])}</td><td>${h.value == null ? '–' : G.chartFmt(h.value)}</td><td>${h.rating}</td></tr>`).join('')}</tbody>
             </table></div>
           </div>
@@ -1089,13 +1091,13 @@
         <div class="fixtures">${g.fixtures.map((f) => {
           const r = f.result;
           return `<div class="fx ${r ? '' : 'todo'}"><span class="${r?.winner === f.a.key ? 'win' : ''}">${link(f.a.key, f.a.name)}</span>
-            <span class="score">${r ? `${r.legs[0] ?? (r.winner === f.a.key ? 'W' : 'L')} – ${r.legs[1] ?? (r.winner === f.b.key ? 'W' : 'L')}` : 'vs'}</span>
+            <span class="score">${r ? mlink(r.matchId, `${r.legs[0] ?? (r.winner === f.a.key ? 'W' : 'L')} – ${r.legs[1] ?? (r.winner === f.b.key ? 'W' : 'L')}`) : 'vs'}</span>
             <span class="${r?.winner === f.b.key ? 'win' : ''}">${link(f.b.key, f.b.name)}</span></div>`;
         }).join('')}</div>
       </div>`).join('');
 
     const bracket = T.knockout.length ? `<div class="bracket">${T.knockout.map((rd) => `<div class="round"><div class="round-name muted small">${esc(rd.name)}</div>
-        <div class="ties">${rd.ties.map((t) => `<div class="tie card ${t.winner ? 'done' : ''}">
+        <div class="ties">${rd.ties.map((t) => `<div class="tie card ${t.winner ? 'done' : ''} ${t.result?.matchId ? 'clickable' : ''}" ${t.result?.matchId ? `data-match="${esc(t.result.matchId)}" title="Match details"` : ''}>
           ${[['a', 0], ['b', 1]].map(([s, i]) => `<div class="side ${t.winner && t[s]?.key === t.winner ? 'win' : ''}">
             <span class="who">${t[s] ? nm(t[s]) : '<span class="muted">bye</span>'}</span>
             <span class="lg">${t.result?.legs?.[i] ?? (t.bye && t[s] ? '–' : '')}</span></div>`).join('')}
@@ -1194,11 +1196,143 @@
     setInterval(paintLive, 30 * 1000); // let "finished" / stale states expire on screen
   }
 
+  // ------------------------------------------------------------ match page
+
+  // Rows of the per-player comparison: [label, stat key, format, lower is better?]
+  const MATCH_ROWS = {
+    x01: [
+      ['Legs won', 'legs', num],
+      ['3-dart average', 'avg', (v) => fmt(v, 2)],
+      ['First 9 average', 'first9', (v) => fmt(v, 2)],
+      ['Checkout %', 'checkoutPct', (v, s) => (v == null ? '–' : `${pct(v)} <span class="muted small">${s.checkouts}/${s.attempts}</span>`)],
+      ['Highest checkout', 'highestCheckout', num],
+      ['Best leg', 'bestLeg', (v) => (v ? `${v} darts` : '–'), true],
+      ['180s', 't180', num],
+      ['140+', 't140', num],
+      ['100+', 't100', num],
+      ['Darts thrown', 'darts', num, null],
+    ],
+    cricket: [
+      ['Legs won', 'legs', num],
+      ['Marks per round', 'mpr', (v) => fmt(v, 2)],
+      ['Marks', 'marks', num],
+      ['Triples', 'triples', num],
+      ['Bull marks', 'bullMarks', num],
+      ['Best round', 'bestRound', (v) => (v ? `${v} marks` : '–')],
+      ['5+ mark rounds', 'r5', num],
+      ['7+ mark rounds', 'r7', num],
+      ['Points', 'points', num, 'cutthroat'],
+      ['Darts thrown', 'darts', num, null],
+    ],
+    bermuda: [
+      ['Score', 'score', num],
+      ['Hit rate', 'hitRate', pct],
+      ['Hits', 'hits', num],
+      ['Best round', 'bestRound', num],
+      ['Halvings', 'halvings', num, true],
+      ['Darts thrown', 'darts', num, null],
+    ],
+    other: [['Score', 'score', num]],
+  };
+
+  const matchCache = new Map();
+  let navigated = false; // moved within the site, so ← Back can use the browser history
+  function renderMatch(id) {
+    const back = `<a class="back" href="#/" data-back>← Back</a>`;
+    const M = matchCache.get(id);
+    if (!M) {
+      app.innerHTML = `${back}<p class="muted">Loading match…</p>`;
+      fetch(`matches/${encodeURIComponent(encodeURIComponent(id))}.json?t=${encodeURIComponent(S.generatedAt ?? '')}`)
+        .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then((data) => { matchCache.set(id, data); if (location.hash === `#/match/${encodeURIComponent(id)}`) renderMatch(id); })
+        .catch(() => { app.innerHTML = `${back}<p>Match not found. Only matches that count for the stats have a page.</p>`; });
+      return;
+    }
+    const type = MATCH_ROWS[M.type] ? M.type : 'other';
+    const G = GAMES[type];
+    const ps = M.players;
+    const title = type === 'x01' ? `${esc(M.variant)}${M.outMode ? ` · ${esc(M.outMode)} out` : ''}` : `${esc(M.variant ?? G?.label ?? 'Match')}${M.cutthroat ? ' · Cut-throat' : ''}`;
+    const when = M.date ? new Date(M.date).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    const big = (s) => (type === 'bermuda' || type === 'other' ? s.score : s.legs);
+
+    const head = `<div class="card match-head">${ps.map((p, i) => `<div class="mh-player ${i === M.winner ? 'win' : ''}">
+        <div class="mh-name">${i === M.winner ? '🏆 ' : ''}${link(p.key, p.name)}</div>
+        <div class="mh-big">${num(big(p.stats))}</div>
+        <div class="muted small">${type === 'x01' ? `avg ${fmt(p.stats.avg, 2)}` : type === 'cricket' ? `MPR ${fmt(p.stats.mpr, 2)}` : ''}
+          ${p.rating ? ` · <span title="${esc(G?.label ?? '')} rating after this match">rating ${p.rating.after} <span class="${p.rating.delta >= 0 ? 'up' : 'down'}">${p.rating.delta >= 0 ? '+' : ''}${p.rating.delta}</span></span>` : ''}</div>
+      </div>`).join('<div class="mh-vs muted">vs</div>')}</div>`;
+
+    // Per-player comparison; the best value per row is bold.
+    const rows = MATCH_ROWS[type].filter(([, k, , lower]) => !(lower === 'cutthroat' && !ps.some((p) => p.stats[k])));
+    const statTable = `<div class="card table-wrap"><table class="match-stats">
+        <thead><tr><th class="l"></th>${ps.map((p, i) => `<th class="${i === M.winner ? 'winner' : ''}">${esc(p.name)}</th>`).join('')}</tr></thead>
+        <tbody>${rows.map(([label, k, f, lower]) => {
+          const lowerWins = lower === true || (lower === 'cutthroat' && M.cutthroat);
+          const vals = ps.map((p) => p.stats[k]).filter((v) => v != null && v !== 0);
+          const best = lower === null || ps.length < 2 || !vals.length ? null : lowerWins ? Math.min(...vals) : Math.max(...vals);
+          return `<tr><td class="l muted">${label}</td>${ps.map((p) => `<td class="${best != null && p.stats[k] === best ? 'best' : ''}">${f(p.stats[k], p.stats)}</td>`).join('')}</tr>`;
+        }).join('')}</tbody></table></div>`;
+
+    const ach = M.achievements.length ? `<h2>Highlights</h2><div class="card feed">${M.achievements.map((a) => {
+      const [icon, text] = ACH[a.type] ?? ['⭐', () => a.type];
+      const p = ps[a.p];
+      return `<div class="ach"><span class="ach-icon" aria-hidden="true">${icon}</span><div>
+        <div>${link(p?.key, p?.name)} ${esc(text(a))}</div>${a.detail ? `<div class="sub muted">${esc(a.detail)}</div>` : ''}</div></div>`;
+    }).join('')}</div>` : '';
+
+    const legs = M.legs.map((leg, li) => legCard(M, type, leg, li)).join('');
+
+    app.innerHTML = `${back}
+      <h1 class="match-title">${title}</h1>
+      <div class="muted">${esc(when)}${M.legs.length > 1 ? ` · ${M.legs.length} legs` : ''}</div>
+      ${head}
+      <h2>Stats</h2>${statTable}
+      ${ach}
+      <h2>${M.legs.length > 1 ? 'Leg by leg' : 'Throw by throw'}</h2>${legs || '<p class="muted">No throws recorded.</p>'}`;
+  }
+
+  // Scoresheet of one leg: a row per round, a column per player.
+  function legCard(M, type, leg, li) {
+    const ps = M.players;
+    const cols = ps.map(() => []);
+    for (const t of leg.turns) cols[t.p]?.push(t);
+    const n = Math.max(0, ...cols.map((c) => c.length));
+    const darts = (t) => `<div class="throw-darts">${t.d.map(esc).join(' ') || '–'}</div>`;
+    const cell = (t) => {
+      if (!t) return '<td></td>';
+      if (type === 'x01') {
+        return `<td class="${t.out ? 'out' : t.bust ? 'bust' : ''}"><div><b>${t.bust ? 'Bust' : t.pts}</b> <span class="muted">${t.out ? 'checkout' : t.left}</span></div>${darts(t)}</td>`;
+      }
+      if (type === 'cricket') return `<td><div><b>${t.marks}</b> <span class="muted">mark${t.marks === 1 ? '' : 's'}</span></div>${darts(t)}</td>`;
+      if (type === 'bermuda') return `<td class="${t.pts ? '' : 'bust'}"><div><b>${t.pts ? `+${t.pts}` : '½'}</b> <span class="muted">${t.left}</span></div>${darts(t)}</td>`;
+      return `<td>${darts(t)}</td>`;
+    };
+    const winner = ps[leg.winner];
+    const sub = ps.map((p, i) => `${esc(p.name)}: ${leg.players[i].darts} darts${leg.players[i].avg != null ? `, avg ${fmt(leg.players[i].avg, 2)}` : ''}`).join(' · ');
+    return `<details class="card leg" ${M.legs.length <= 3 || li === M.legs.length - 1 ? 'open' : ''}>
+      <summary><b>${M.legs.length > 1 ? `Leg ${li + 1}` : 'Match'}</b>${winner ? ` · won by ${esc(winner.name)}` : ''} <span class="muted small">${sub}</span></summary>
+      <div class="table-wrap"><table class="sheet">
+        <thead><tr><th class="l">${type === 'bermuda' ? 'Target' : 'Round'}</th>${ps.map((p, i) => `<th class="l ${i === leg.winner ? 'winner' : ''}">${esc(p.name)}</th>`).join('')}</tr></thead>
+        <tbody>${Array.from({ length: n }, (_, r) => `<tr><td class="l muted">${type === 'bermuda' ? esc(cols.find((c) => c[r])?.[r]?.target ?? '') : r + 1}</td>${cols.map((c) => cell(c[r])).join('')}</tr>`).join('')}</tbody>
+      </table></div></details>`;
+  }
+
+  // Clickable rows/cards that point to a match; links inside them keep their own target.
+  app.addEventListener('click', (e) => {
+    const backLink = e.target.closest('[data-back]');
+    if (backLink && navigated) { e.preventDefault(); history.back(); return; }
+    const row = e.target.closest('[data-match]');
+    if (!row || e.target.closest('a, button')) return;
+    location.hash = `#/match/${encodeURIComponent(row.dataset.match)}`;
+  });
+
   // ------------------------------------------------------------ routing & controls
 
   function route() {
     if (!S) return;
     const m = location.hash.match(/^#\/player\/(.+)$/);
+    const mt = location.hash.match(/^#\/match\/(.+)$/);
+    if (mt) return renderMatch(decodeURIComponent(mt[1]));
     const c = location.hash.match(/^#\/compare(?:\/([^/]*))?(?:\/([^/]*))?$/);
     if (m) renderPlayer(decodeURIComponent(m[1]));
     else if (c) renderCompare(decodeURIComponent(c[1] ?? ''), decodeURIComponent(c[2] ?? ''));
@@ -1213,6 +1347,7 @@
   function setGame(g, toTop = true) {
     game = g;
     sort = { key: null, asc: false };
+    if (location.hash.startsWith('#/match/')) history.pushState(null, '', '#/'); // a match has no game tabs
     syncControls();
     if (toTop) window.scrollTo(0, 0);
     route();
@@ -1255,7 +1390,7 @@
   });
 
   syncControls();
-  window.addEventListener('hashchange', () => { window.scrollTo(0, 0); route(); });
+  window.addEventListener('hashchange', () => { navigated = true; window.scrollTo(0, 0); route(); });
   window.addEventListener('resize', () => { if (location.hash.startsWith('#/player/')) route(); });
 
   fetch(`stats.json?t=${Date.now()}`)

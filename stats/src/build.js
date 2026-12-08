@@ -5,7 +5,8 @@ import path from 'node:path';
 import { config } from './config.js';
 import { loadAllMatches } from './store.js';
 import { normalizeMatch } from './normalize.js';
-import { computeStats } from './stats.js';
+import { computeStats, makeResolver } from './stats.js';
+import { matchDetail, ratingsByMatch } from './matchdetail.js';
 
 const dataDir = process.argv[2] ? path.resolve(process.argv[2]) : config.dataDir;
 const players = fs.existsSync(config.playersFile) ? JSON.parse(fs.readFileSync(config.playersFile, 'utf8')) : {};
@@ -35,4 +36,14 @@ const stats = computeStats(normalized, { ...players, tournaments: tournamentList
 if (process.env.FIREBASE_DB_URL) stats.live = { url: process.env.FIREBASE_DB_URL.replace(/\/$/, '') };
 fs.mkdirSync(config.siteDir, { recursive: true });
 fs.writeFileSync(path.join(config.siteDir, 'stats.json'), JSON.stringify(stats));
+// One small file per match for the match page, loaded only when someone opens it.
+const matchDir = path.join(config.siteDir, 'matches');
+fs.rmSync(matchDir, { recursive: true, force: true });
+fs.mkdirSync(matchDir, { recursive: true });
+const counted = normalized.filter((m) => m.players.length >= 2 && m.winner >= 0); // same filter as computeStats
+const resolve = makeResolver(counted, players);
+const ratings = ratingsByMatch(stats);
+for (const m of counted) {
+  fs.writeFileSync(path.join(matchDir, `${encodeURIComponent(m.id)}.json`), JSON.stringify(matchDetail(m, resolve, ratings.get(m.id))));
+}
 console.log(`stats.json: ${stats.totals.matches} matches, ${stats.totals.players} players (from ${dataDir})`);

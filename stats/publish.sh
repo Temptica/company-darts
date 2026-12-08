@@ -14,7 +14,7 @@ mkdir -p "$STATE_DIR"   # first run may happen before any match is stored
 node src/build.js
 
 # Fingerprint of what would be published (ignore the generatedAt timestamp).
-FP=$( { node -e 'const s=require("./site/stats.json");delete s.generatedAt;process.stdout.write(JSON.stringify(s))'; cat site/*.html site/*.js site/*.css; } | sha256sum | cut -d' ' -f1)
+FP=$( { node -e 'const s=require("./site/stats.json");delete s.generatedAt;process.stdout.write(JSON.stringify(s))'; cat site/*.html site/*.js site/*.css; find site/matches -name '*.json' -print0 2>/dev/null | sort -z | xargs -0 -r cat; } | sha256sum | cut -d' ' -f1)
 if [ -f "$STATE_DIR/.last-publish" ] && [ "$(cat "$STATE_DIR/.last-publish")" = "$FP" ]; then
   echo "No changes, nothing to publish."
   exit 0

@@ -3,3 +3,4 @@ node_modules/
 data/
 data-sample/
 site/stats.json
+site/matches/

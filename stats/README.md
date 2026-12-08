@@ -35,6 +35,10 @@ The **Office** tab has this month's table, **monthly champions** (best X01 avera
 (X01 average, last 30 days vs. before), biggest rating gain, **rivalries** (1-on-1 pairs from 3 games), unluckiest
 players and **when do we play** (matches per weekday and hour, time zone from `timeZone` in players.json, default Europe/Brussels).
 
+**Match pages**: click any match (recent matches, a player's results, achievements, records, tournament fixtures)
+for its stats side by side, rating change, highlights and a throw-by-throw scoresheet per leg. Each match is a small
+`matches/<id>.json` built next to `stats.json`, loaded only when the page opens.
+
 **Live scores**: a scoreboard on Home while a match is being played, through a free Firebase database. Setup: [LIVE.md](LIVE.md).
 
 **Tournaments** (groups, then knockout) are set up with one JSON file in `tournaments/`; see [tournaments/README.md](tournaments/README.md).
@@ -144,7 +148,8 @@ The site is **public**. Agree with the team on what gets shown.
 - `userIds` + `aliases` merge one person's account and their fixed-name games into one player.
 - `hidden: true` keeps a person out of the leaderboard and shows them as "Anonymous" everywhere.
 - One-off visitors never show by name.
-- Raw match data never leaves the laptop. Only the computed `stats.json` is published.
+- Raw match data never leaves the laptop. Only the computed `stats.json` and `matches/*.json` (per-match stats and
+  throws, same names as the rest of the site; no user IDs) are published.
 
 User IDs are in `data/matches/*.json` (`players[].userId`).
 
@@ -173,7 +178,8 @@ and connects to `wss://play.ws.autodarts.com/ms/v0/subscribe?code=…`.
 | `src/selfupdate.js` | Auto-update: checks GitHub for new commits, pulls, tests, restarts |
 | `src/normalize.js` | Autodarts JSON → internal format (the only file tied to Autodarts field names) |
 | `src/stats.js` | All stats calculations per game type (X01, Cricket, Bermuda); pure and unit-tested |
-| `src/build.js` | Writes `site/stats.json` |
+| `src/build.js` | Writes `site/stats.json` and `site/matches/<id>.json` |
+| `src/matchdetail.js` | Per-match detail for the match page |
 | `site/` | Static website (plain HTML/JS/CSS) |
 | `publish.sh` | Build + force-push `site/` to `gh-pages` if anything changed |
 | `deploy/` | systemd unit template, `install-service.sh` (install once), `update.sh` (pull + restart) |
