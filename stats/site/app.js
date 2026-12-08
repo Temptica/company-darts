@@ -849,44 +849,71 @@
 
   const heatMode = () => localStorage.getItem('heatMode') || 'heat';
 
-  function heatSection(p) {
+  const HEAT_LEGEND = `<div class="heat-legend"><span class="muted small">fewer</span><span class="bar" style="background:${HEAT_GRADIENT}"></span><span class="muted small">more</span></div>`;
+  const heatToggle = () => `<div class="seg small heat-toggle" role="group" aria-label="Dartboard view">
+        <button data-heatmode="heat" class="${heatMode() === 'heat' ? 'on' : ''}">Heatmap</button>
+        <button data-heatmode="dots" class="${heatMode() === 'dots' ? 'on' : ''}">Dots</button></div>`;
+
+  /**
+   * A player's dartboard views: heatmap (and dots, when Autodarts sent positions). The legend goes under the heatmap
+   * unless legend is false (the compare page shows one legend for both boards). Null when there are no X01 darts.
+   */
+  function heatBoards(p, legend = true) {
     const h = p.x?.heat;
-    if (!h) return '';
+    if (!h) return null;
     const total = Object.values(h.seg).reduce((a, b) => a + b, 0);
-    if (!total) return '';
+    if (!total) return null;
     const useXY = S.office?.hasCoords && h.coords.length >= 30;
     const plain = () => '--v:0';
-    const legend = `<div class="heat-legend"><span class="muted small">fewer</span><span class="bar" style="background:${HEAT_GRADIENT}"></span><span class="muted small">more</span></div>`;
+    const leg = legend ? HEAT_LEGEND : '';
     let boards, note;
     if (useXY) {
       const heat = `<image href="${heatImage(h.coords)}" x="-1.22" y="-1.22" width="2.44" height="2.44" preserveAspectRatio="none"/>`;
       const dots = `<g class="hits">${h.coords.map(([x, y]) => `<circle cx="${x}" cy="${-y}" r="0.022"/>`).join('')}</g>`;
-      boards = `<div class="heat-view" data-view="heat">${boardSvg(plain, segLabel, heat, true)}${legend}</div>
+      boards = `<div class="heat-view" data-view="heat">${boardSvg(plain, segLabel, heat, true)}${leg}</div>
         <div class="heat-view" data-view="dots">${boardSvg(plain, segLabel, dots)}</div>`;
       note = `Last ${h.coords.length} X01 darts, where they landed.`;
     } else {
-      // No positions from Autodarts: colour each bed by how many darts hit it.
+      // No positions from Autodarts: colour each bed by how many darts hit it (also shown in Dots mode).
       const max = Math.max(...Object.entries(h.seg).filter(([k]) => k !== 'miss').map(([, v]) => v));
       const style = (k) => {
         if (!h.seg[k]) return '--v:0';
         const v = (h.seg[k] / max) ** 0.75;
         return `fill:rgb(${heatRgb(v).join(',')});fill-opacity:${(0.35 + 0.6 * v).toFixed(2)}`;
       };
-      boards = `<div class="heat-view" data-view="heat">${boardSvg(style, (k) => `${segLabel(k)}: ${h.seg[k] ?? 0} darts (${(((h.seg[k] ?? 0) / total) * 100).toFixed(1)}%)`)}${legend}</div>`;
+      boards = `<div class="heat-view" data-view="heat" data-always>${boardSvg(style, (k) => `${segLabel(k)}: ${h.seg[k] ?? 0} darts (${(((h.seg[k] ?? 0) / total) * 100).toFixed(1)}%)`)}${leg}</div>`;
       note = `All ${total.toLocaleString()} X01 darts per bed. Hover a bed for the numbers.`;
     }
+    return { h, total, useXY, boards, note };
+  }
+
+  function heatSection(p) {
+    const b = heatBoards(p);
+    if (!b) return '';
+    const { h, total, useXY, boards, note } = b;
     const top = Object.entries(h.seg).filter(([k]) => k !== 'miss').sort((a, b) => b[1] - a[1]).slice(0, 5)
       .map(([k, v]) => `<li><b>${segLabel(k)}</b> <span class="muted">${((v / total) * 100).toFixed(1)}%</span></li>`).join('');
-    const toggle = useXY ? `<div class="seg small heat-toggle" role="group" aria-label="Dartboard view">
-        <button data-heatmode="heat" class="${heatMode() === 'heat' ? 'on' : ''}">Heatmap</button>
-        <button data-heatmode="dots" class="${heatMode() === 'dots' ? 'on' : ''}">Dots</button></div>` : '';
     return `<div class="card heat" data-mode="${useXY ? heatMode() : 'heat'}">
-      <div class="heat-boards">${toggle}${boards}</div>
+      <div class="heat-boards">${useXY ? heatToggle() : ''}${boards}</div>
       <div class="heat-side">
         <div class="muted small">${note}</div>
         <div class="muted small" style="margin-top:10px">Most hit</div><ol class="tight">${top}</ol>
         <div class="muted small">Off the board: <b>${h.seg.miss ?? 0}</b> (${(((h.seg.miss ?? 0) / total) * 100).toFixed(1)}%)</div>
       </div></div>`;
+  }
+
+  /** Both players' dartboards side by side, one Heatmap/Dots switch and one legend for both. */
+  function compareHeat(ps) {
+    const list = ps.map((p) => [p, heatBoards(p, false)]);
+    if (!list.some(([, b]) => b)) return '';
+    const anyXY = list.some(([, b]) => b?.useXY);
+    const cols = list.map(([p, b], i) => `<div class="cmp-board">
+        <div class="cmp-board-name"><span class="c${i + 1}-dot"></span>${link(p.key, p.name)}</div>
+        ${b ? `${b.boards}<div class="muted small">${b.note}</div>` : '<p class="muted">No X01 darts yet.</p>'}</div>`).join('');
+    return `<h2>Dartboard</h2>
+      <div class="card heat cmp-heat${list.every(([, b]) => !b || b.useXY) ? '' : ' mixed'}" data-mode="${anyXY ? heatMode() : 'heat'}">
+        <div class="cmp-heat-head">${anyXY ? heatToggle() : ''}${HEAT_LEGEND}</div>
+        <div class="cmp-boards">${cols}</div></div>`;
   }
 
   // Dots / Heatmap switch: both are on the page, the card's data-mode picks one (no redraw needed).
@@ -995,6 +1022,7 @@
       body = `
         <div class="card cmp-h2h"><span class="c1-dot"></span>${link(A.key, A.name)} <b>${w} – ${l}</b> ${link(B.key, B.name)}<span class="c2-dot"></span>
           <div class="muted small">${w + l ? 'Head to head, all game types' : 'Never played each other'}</div></div>
+        ${compareHeat([A, B])}
         <div class="card table-wrap"><table class="cmp">
           <thead><tr><th>${esc(A.name)}</th><th class="l mid"></th><th class="l">${esc(B.name)}</th></tr></thead>
           <tbody>${rows}</tbody></table></div>

@@ -271,6 +271,18 @@ table.cmp tr.grp td { font-weight: 600; background: var(--grid); }
 .board image { pointer-events: none; }
 .heat-legend { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .heat-legend .bar { flex: 1; height: 8px; border-radius: 4px; }
+.heat .heat-view[data-always] { display: block; }
+/* compare: two boards, one switch and one legend */
+.cmp-heat { flex-direction: column; align-items: stretch; margin-bottom: 14px; }
+.cmp-heat-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.cmp-heat-head .heat-legend { width: min(100%, 280px); margin: 0 0 0 auto; }
+.cmp-boards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.cmp-board { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.cmp-board .heat-view { max-width: 300px; }
+.cmp-board-name { font-weight: 600; }
+.cmp-board:first-child .hits circle { fill: var(--c1); }
+.cmp-heat:not(.mixed)[data-mode="dots"] .cmp-heat-head .heat-legend { visibility: hidden; }
+@media (max-width: 560px) { .cmp-boards { grid-template-columns: 1fr; } }
 
 /* ---------------------------------------------------------------- match page */
 .clickable { cursor: pointer; }
