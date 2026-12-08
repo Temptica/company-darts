@@ -260,3 +260,14 @@ table.cmp tr.grp td { font-weight: 600; background: var(--grid); }
 .lp.won .lp-name { color: var(--text); }
 .lt { margin-top: 8px; }
 .lt .dart { display: inline-block; padding: 1px 7px; margin: 0 2px; border-radius: 5px; background: var(--grid); color: var(--text); font-weight: 600; }
+
+/* heatmap / dots switch */
+.heat-boards { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: 0 0 auto; width: min(100%, 300px); }
+.heat-toggle { align-self: flex-start; }
+.heat .heat-view { display: none; width: 100%; }
+.heat[data-mode="heat"] .heat-view[data-view="heat"], .heat[data-mode="dots"] .heat-view[data-view="dots"] { display: block; }
+.heat-view .board { width: 100%; }
+.board .wires path, .board .wires circle { fill: none; stroke: var(--text-2); stroke-opacity: .45; stroke-width: .005; pointer-events: none; }
+.board image { pointer-events: none; }
+.heat-legend { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.heat-legend .bar { flex: 1; height: 8px; border-radius: 4px; }

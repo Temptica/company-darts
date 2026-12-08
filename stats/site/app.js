@@ -777,22 +777,75 @@
     const [x1, y1] = pt(r2, a1), [x2, y2] = pt(r2, a2), [x3, y3] = pt(r1, a2), [x4, y4] = pt(r1, a1);
     return `M${x1},${y1}A${r2},${r2} 0 0 1 ${x2},${y2}L${x3},${y3}A${r1},${r1} 0 0 0 ${x4},${y4}Z`;
   }
-  /** Board with every bed: fill(key) gives the fill opacity 0..1 for "n-m", title(key) its tooltip. */
-  function boardSvg(fill, title, overlay = '') {
+  /**
+   * Board with every bed. bedStyle(key) gives the inline style of bed "n-m" (its fill), title(key) its tooltip.
+   * overlay goes above the beds; with wiresOnTop the wires are drawn again above the overlay (for the heatmap).
+   */
+  function boardSvg(bedStyle, title, overlay = '', wiresOnTop = false) {
     const beds = [];
     BOARD.forEach((n, i) => {
       const mid = 90 - i * 18, a1 = mid + 9, a2 = mid - 9;
       for (const [r1, r2, m] of [[RING.outerBull, RING.tIn, 1], [RING.tIn, RING.tOut, 3], [RING.tOut, RING.dIn, 1], [RING.dIn, 1, 2]]) {
-        const k = `${n}-${m}`;
-        beds.push(`<path d="${wedge(r1, r2, a1, a2)}" class="bed" style="--v:${fill(k)}"><title>${esc(title(k))}</title></path>`);
+        beds.push([`path d="${wedge(r1, r2, a1, a2)}"`, `${n}-${m}`, 'path']);
       }
     });
-    beds.push(`<circle r="${RING.outerBull}" class="bed" style="--v:${fill('25-1')}"><title>${esc(title('25-1'))}</title></circle>`);
-    beds.push(`<circle r="${RING.bull}" class="bed" style="--v:${fill('25-2')}"><title>${esc(title('25-2'))}</title></circle>`);
+    beds.push([`circle r="${RING.outerBull}"`, '25-1', 'circle'], [`circle r="${RING.bull}"`, '25-2', 'circle']);
+    const filled = beds.map(([tag, k, el]) => `<${tag} class="bed" style="${bedStyle(k)}"><title>${esc(title(k))}</title></${el}>`).join('');
+    const wires = wiresOnTop ? `<g class="wires">${beds.map(([tag, , el]) => `<${tag}></${el}>`).join('')}</g>` : '';
     const nums = BOARD.map((n, i) => { const [x, y] = pt(1.1, 90 - i * 18); return `<text x="${x}" y="${y}" dy="0.035">${n}</text>`; }).join('');
-    return `<svg class="board" viewBox="-1.22 -1.22 2.44 2.44" role="img">${beds.join('')}<g class="nums">${nums}</g>${overlay}</svg>`;
+    return `<svg class="board" viewBox="-1.22 -1.22 2.44 2.44" role="img">${filled}${overlay}${wires}<g class="nums">${nums}</g></svg>`;
   }
   const segLabel = (k) => { const [n, m] = k.split('-').map(Number); return n === 25 ? (m === 2 ? 'Bullseye' : 'Outer bull (25)') : `${'SDT'[m - 1]}${n}`; };
+
+  // Heat colours like Autodarts: green where few darts land, through yellow and orange, to dark red where most land.
+  const HEAT_STOPS = [[0, [0, 160, 70]], [0.3, [120, 200, 40]], [0.5, [250, 215, 0]], [0.72, [245, 120, 0]], [0.88, [215, 30, 20]], [1, [130, 0, 0]]];
+  function heatRgb(v) {
+    const i = HEAT_STOPS.findIndex(([s]) => s >= v);
+    if (i <= 0) return HEAT_STOPS[0][1];
+    const [s0, c0] = HEAT_STOPS[i - 1], [s1, c1] = HEAT_STOPS[i];
+    const t = (v - s0) / (s1 - s0);
+    return c0.map((c, k) => Math.round(c + (c1[k] - c) * t));
+  }
+  const HEAT_GRADIENT = `linear-gradient(90deg, ${HEAT_STOPS.map(([s, c]) => `rgb(${c.join(',')}) ${s * 100}%`).join(', ')})`;
+
+  /**
+   * Smooth density of dart positions (each dart spread as a small Gaussian, about 7 mm), coloured green → dark red,
+   * transparent where nothing lands. Returns a PNG data URL covering the board's viewBox.
+   */
+  function heatImage(coords) {
+    const N = 240, span = 2.44, cell = span / N, sigma = 0.04, reach = Math.ceil((3 * sigma) / cell);
+    const grid = new Float32Array(N * N);
+    const kernel = [];
+    for (let d = -reach; d <= reach; d++) kernel.push(Math.exp(-((d * cell) ** 2) / (2 * sigma ** 2)));
+    for (const [x, y] of coords) {
+      const cx = Math.round((x + 1.22) / cell), cy = Math.round((-y + 1.22) / cell);
+      for (let dy = -reach; dy <= reach; dy++) {
+        const yy = cy + dy;
+        if (yy < 0 || yy >= N) continue;
+        const ky = kernel[dy + reach];
+        for (let dx = -reach; dx <= reach; dx++) {
+          const xx = cx + dx;
+          if (xx >= 0 && xx < N) grid[yy * N + xx] += ky * kernel[dx + reach];
+        }
+      }
+    }
+    let max = 0;
+    for (const v of grid) if (v > max) max = v;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = N;
+    const ctx = canvas.getContext('2d');
+    const img = ctx.createImageData(N, N);
+    for (let i = 0; i < grid.length; i++) {
+      const v = max ? grid[i] / max : 0;
+      if (v < 0.02) continue; // nothing here: leave the board visible
+      const [r, g, b] = heatRgb(Math.min(1, v ** 0.8));
+      img.data.set([r, g, b, Math.round(255 * Math.min(0.88, 0.25 + 0.75 * Math.sqrt(v)))], i * 4);
+    }
+    ctx.putImageData(img, 0, 0);
+    return canvas.toDataURL('image/png');
+  }
+
+  const heatMode = () => localStorage.getItem('heatMode') || 'heat';
 
   function heatSection(p) {
     const h = p.x?.heat;
@@ -800,25 +853,49 @@
     const total = Object.values(h.seg).reduce((a, b) => a + b, 0);
     if (!total) return '';
     const useXY = S.office?.hasCoords && h.coords.length >= 30;
-    let svg;
+    const plain = () => '--v:0';
+    const legend = `<div class="heat-legend"><span class="muted small">fewer</span><span class="bar" style="background:${HEAT_GRADIENT}"></span><span class="muted small">more</span></div>`;
+    let boards, note;
     if (useXY) {
+      const heat = `<image href="${heatImage(h.coords)}" x="-1.22" y="-1.22" width="2.44" height="2.44" preserveAspectRatio="none"/>`;
       const dots = `<g class="hits">${h.coords.map(([x, y]) => `<circle cx="${x}" cy="${-y}" r="0.022"/>`).join('')}</g>`;
-      svg = boardSvg(() => 0, (k) => segLabel(k), dots);
+      boards = `<div class="heat-view" data-view="heat">${boardSvg(plain, segLabel, heat, true)}${legend}</div>
+        <div class="heat-view" data-view="dots">${boardSvg(plain, segLabel, dots)}</div>`;
+      note = `Last ${h.coords.length} X01 darts, where they landed.`;
     } else {
+      // No positions from Autodarts: colour each bed by how many darts hit it.
       const max = Math.max(...Object.entries(h.seg).filter(([k]) => k !== 'miss').map(([, v]) => v));
-      svg = boardSvg((k) => (h.seg[k] ? 0.06 + 0.94 * (h.seg[k] / max) ** 0.75 : 0),
-        (k) => `${segLabel(k)}: ${h.seg[k] ?? 0} darts (${(((h.seg[k] ?? 0) / total) * 100).toFixed(1)}%)`);
+      const style = (k) => {
+        if (!h.seg[k]) return '--v:0';
+        const v = (h.seg[k] / max) ** 0.75;
+        return `fill:rgb(${heatRgb(v).join(',')});fill-opacity:${(0.35 + 0.6 * v).toFixed(2)}`;
+      };
+      boards = `<div class="heat-view" data-view="heat">${boardSvg(style, (k) => `${segLabel(k)}: ${h.seg[k] ?? 0} darts (${(((h.seg[k] ?? 0) / total) * 100).toFixed(1)}%)`)}${legend}</div>`;
+      note = `All ${total.toLocaleString()} X01 darts per bed. Hover a bed for the numbers.`;
     }
     const top = Object.entries(h.seg).filter(([k]) => k !== 'miss').sort((a, b) => b[1] - a[1]).slice(0, 5)
       .map(([k, v]) => `<li><b>${segLabel(k)}</b> <span class="muted">${((v / total) * 100).toFixed(1)}%</span></li>`).join('');
-    return `<div class="card heat">
-      ${svg}
+    const toggle = useXY ? `<div class="seg small heat-toggle" role="group" aria-label="Dartboard view">
+        <button data-heatmode="heat" class="${heatMode() === 'heat' ? 'on' : ''}">Heatmap</button>
+        <button data-heatmode="dots" class="${heatMode() === 'dots' ? 'on' : ''}">Dots</button></div>` : '';
+    return `<div class="card heat" data-mode="${useXY ? heatMode() : 'heat'}">
+      <div class="heat-boards">${toggle}${boards}</div>
       <div class="heat-side">
-        <div class="muted small">${useXY ? `Last ${h.coords.length} X01 darts, where they landed.` : `All ${total.toLocaleString()} X01 darts per bed. Stronger colour = more darts. Hover a bed for the numbers.`}</div>
+        <div class="muted small">${note}</div>
         <div class="muted small" style="margin-top:10px">Most hit</div><ol class="tight">${top}</ol>
         <div class="muted small">Off the board: <b>${h.seg.miss ?? 0}</b> (${(((h.seg.miss ?? 0) / total) * 100).toFixed(1)}%)</div>
       </div></div>`;
   }
+
+  // Dots / Heatmap switch: both are on the page, the card's data-mode picks one (no redraw needed).
+  app.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-heatmode]');
+    if (!b) return;
+    localStorage.setItem('heatMode', b.dataset.heatmode);
+    const card = b.closest('.heat');
+    card.dataset.mode = b.dataset.heatmode;
+    card.querySelectorAll('[data-heatmode]').forEach((x) => x.classList.toggle('on', x === b));
+  });
 
   function doublesSection(p) {
     const d = p.x?.doubles;

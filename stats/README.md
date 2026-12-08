@@ -26,7 +26,7 @@ a dot per match, a line with the average of the last 10 matches (weighted by dar
 and a dashed straight trend line with how much it went up or down.
 
 **More on a player's page:** current and longest win streak, unlucky losses (lost with the higher average), collected
-achievement badges, and for X01: a **dartboard heatmap** (every dart's position when Autodarts sends x/y, otherwise per bed),
+achievement badges, and for X01: a **dartboard heatmap** (smooth green → dark red density of every dart's position when Autodarts sends x/y, with a switch to plain dots; otherwise coloured per bed),
 **favourite and nemesis double** with hit % per double, **scoring bands** (60+/100+/140+ this month vs. last month),
 **checkout % per score left** (2–170) and a **personal bests** timeline. **Compare** (`#/compare`) puts two players side by side.
 
