@@ -356,6 +356,7 @@
     if (game === 'home') return renderOverview();
     if (game === 'fun') return renderFun();
     if (game === 'office') return renderOffice();
+    if (game === 'tournament') return renderTournament();
     const G = GAMES[game];
     const cols = [...COMMON.filter((c) => !c.legsOnly || G.legs), ...G.cols]; // Bermuda is a single game, no legs
     const rows = leaderboardRows(cols);
@@ -991,6 +992,65 @@
     });
   }
 
+  // ------------------------------------------------------------ tournament
+
+  let tournamentId = null; // which tournament is shown (default: the newest)
+
+  function renderTournament() {
+    const list = S.tournaments ?? [];
+    if (!list.length) { app.innerHTML = '<p class="muted">No tournaments yet.</p>'; return; }
+    const T = list.find((t) => t.id === tournamentId) ?? list[0];
+    const statusText = { upcoming: 'Coming up', groups: 'Group stage', knockout: 'Knockout stage', finished: 'Finished' }[T.status];
+    const nm = (s) => (s?.key ? link(s.key, s.name) : s?.name ? esc(s.name) : `<span class="muted">${esc(s?.label ?? 'TBD')}</span>`);
+
+    const groups = T.groups.map((g) => `<div class="card group">
+        <div class="group-head"><b>Group ${esc(g.name)}</b><span class="muted small">${g.played}/${g.fixtures.length} played</span></div>
+        <table><thead><tr><th class="rank">#</th><th class="l">Player</th><th title="Played">P</th><th title="Won">W</th><th title="Lost">L</th><th title="Legs won – legs lost">Legs</th><th title="Leg difference">+/−</th></tr></thead>
+        <tbody>${g.table.map((r, i) => `<tr class="${r.q ? 'q' : i < T.advance ? 'q-maybe' : ''}"><td class="rank">${i + 1}</td><td class="l">${link(r.key, r.name)}${r.q ? ' <span class="qtag" title="Through to the knockout">Q</span>' : ''}</td>
+          <td>${r.p}</td><td><b>${r.w}</b></td><td>${r.l}</td><td>${r.lf}–${r.la}</td><td>${r.diff > 0 ? '+' : ''}${r.diff}</td></tr>`).join('')}</tbody></table>
+        <div class="fixtures">${g.fixtures.map((f) => {
+          const r = f.result;
+          return `<div class="fx ${r ? '' : 'todo'}"><span class="${r?.winner === f.a.key ? 'win' : ''}">${link(f.a.key, f.a.name)}</span>
+            <span class="score">${r ? `${r.legs[0] ?? (r.winner === f.a.key ? 'W' : 'L')} – ${r.legs[1] ?? (r.winner === f.b.key ? 'W' : 'L')}` : 'vs'}</span>
+            <span class="${r?.winner === f.b.key ? 'win' : ''}">${link(f.b.key, f.b.name)}</span></div>`;
+        }).join('')}</div>
+      </div>`).join('');
+
+    const bracket = T.knockout.length ? `<div class="bracket">${T.knockout.map((rd) => `<div class="round"><div class="round-name muted small">${esc(rd.name)}</div>
+        <div class="ties">${rd.ties.map((t) => `<div class="tie card ${t.winner ? 'done' : ''}">
+          ${[['a', 0], ['b', 1]].map(([s, i]) => `<div class="side ${t.winner && t[s]?.key === t.winner ? 'win' : ''}">
+            <span class="who">${t[s] ? nm(t[s]) : '<span class="muted">bye</span>'}</span>
+            <span class="lg">${t.result?.legs?.[i] ?? (t.bye && t[s] ? '–' : '')}</span></div>`).join('')}
+        </div>`).join('')}</div></div>`).join('')}</div>` : '';
+
+    const st = T.stats;
+    const statTiles = st.matches ? `<div class="tiles">
+        ${tileHtml(['Best match average', st.bestAvg ? fmt(st.bestAvg.value, 2) : '–', st.bestAvg ? who(st.bestAvg) : ''])}
+        ${tileHtml(['Highest checkout', st.highCo?.value ?? '–', st.highCo ? who(st.highCo) : ''])}
+        ${tileHtml(['180s', st.t180, 'in tournament matches'])}
+        ${tileHtml(['Matches played', st.matches, T.uncounted ? `${T.uncounted} other match${T.uncounted === 1 ? '' : 'es'} in this period didn't count` : 'on the board'])}
+      </div>
+      <div class="card table-wrap" style="margin-top:12px"><table>
+        <thead><tr><th class="rank">#</th><th class="l">Player</th><th>Avg</th><th>Matches</th><th>180s</th><th>Best checkout</th></tr></thead>
+        <tbody>${st.players.map((p, i) => `<tr><td class="rank">${i + 1}</td><td class="l">${link(p.key, p.name)}</td><td><b>${fmt(p.avg, 2)}</b></td><td>${p.matches}</td><td>${p.t180}</td><td>${num(p.co)}</td></tr>`).join('')}</tbody>
+      </table></div>` : '<p class="muted">No tournament matches played yet.</p>';
+
+    app.innerHTML = `
+      ${list.length > 1 ? `<div class="seg small" id="t-pick" style="margin-bottom:12px">${list.map((t) => `<button data-t="${esc(t.id)}" class="${t.id === T.id ? 'on' : ''}">${esc(t.name)}</button>`).join('')}</div>` : ''}
+      <h1 style="margin-bottom:2px">${esc(T.name)}</h1>
+      <div class="muted">${date(T.from)} – ${date(T.to)} · ${T.game === 'x01' ? esc(T.variant ?? 'X01') : esc(GAMES[T.game]?.label ?? T.game)} · <span class="chip">${statusText}</span></div>
+      ${T.champion ? `<div class="card champion">🏆 <span>Champion</span> ${link(T.champion.key, T.champion.name)}</div>` : ''}
+      <h2>Groups</h2>
+      <div class="groups">${groups}</div>
+      <p class="muted small">Top ${T.advance} of each group go through (Q). Order: wins, then leg difference, legs won, head-to-head.
+        The first board match between two players of a group counts as their group match.</p>
+      <h2>Knockout</h2>
+      ${bracket || '<p class="muted">The bracket appears once the groups are set.</p>'}
+      <h2>Tournament stats</h2>
+      ${statTiles}`;
+    app.querySelectorAll('#t-pick button').forEach((b) => b.addEventListener('click', () => { tournamentId = b.dataset.t; renderTournament(); }));
+  }
+
   // ------------------------------------------------------------ routing & controls
 
   function route() {
@@ -1059,6 +1119,7 @@
     .then((r) => r.json())
     .then((data) => {
       S = data;
+      document.querySelector('[data-game=tournament]').hidden = !S.tournaments?.length;
       document.getElementById('player-names').innerHTML = [...new Set(Object.values(S.players).map((p) => p.name))]
         .sort((a, b) => a.localeCompare(b)).map((n) => `<option value="${esc(n)}">`).join('');
       document.getElementById('foot').textContent = `Updated ${new Date(S.generatedAt).toLocaleString()} · data from the office Autodarts board`;

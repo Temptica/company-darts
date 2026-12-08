@@ -10,6 +10,17 @@ import { computeStats } from './stats.js';
 const dataDir = process.argv[2] ? path.resolve(process.argv[2]) : config.dataDir;
 const players = fs.existsSync(config.playersFile) ? JSON.parse(fs.readFileSync(config.playersFile, 'utf8')) : {};
 
+// Tournaments: one JSON file each in tournaments/ (files starting with _ are examples and are skipped).
+const tDir = path.join(path.dirname(config.playersFile), 'tournaments');
+const tournamentList = fs.existsSync(tDir) ? fs.readdirSync(tDir).filter((f) => f.endsWith('.json') && !f.startsWith('_')).map((f) => {
+  try {
+    return { id: path.basename(f, '.json'), ...JSON.parse(fs.readFileSync(path.join(tDir, f), 'utf8')) };
+  } catch (e) {
+    console.warn(`Skipping tournaments/${f}: ${e.message}`);
+    return null;
+  }
+}).filter(Boolean) : [];
+
 const normalized = [];
 for (const raw of loadAllMatches(dataDir)) {
   try {
@@ -19,7 +30,7 @@ for (const raw of loadAllMatches(dataDir)) {
   }
 }
 
-const stats = computeStats(normalized, players);
+const stats = computeStats(normalized, { ...players, tournaments: tournamentList });
 fs.mkdirSync(config.siteDir, { recursive: true });
 fs.writeFileSync(path.join(config.siteDir, 'stats.json'), JSON.stringify(stats));
 console.log(`stats.json: ${stats.totals.matches} matches, ${stats.totals.players} players (from ${dataDir})`);

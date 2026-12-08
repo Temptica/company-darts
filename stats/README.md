@@ -35,6 +35,8 @@ The **Office** tab has this month's table, **monthly champions** (best X01 avera
 (X01 average, last 30 days vs. before), biggest rating gain, **rivalries** (1-on-1 pairs from 3 games), unluckiest
 players and **when do we play** (matches per weekday and hour, time zone from `timeZone` in players.json, default Europe/Brussels).
 
+**Tournaments** (groups, then knockout) are set up with one JSON file in `tournaments/`; see [tournaments/README.md](tournaments/README.md).
+
 Dart positions: Autodarts' units and orientation aren't documented, so `src/extras.js` calibrates them from the data
 (scale from where doubles land, rotation from where 20s land, mirror check with 6).
 

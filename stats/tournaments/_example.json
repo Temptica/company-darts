@@ -1,0 +1,14 @@
+{
+  "name": "Teal Darts Open 2027",
+  "game": "x01",
+  "variant": "501",
+  "from": "2027-06-01",
+  "to": "2027-06-30",
+  "groups": {
+    "A": ["Jan VH", "Kenneth", "Cedric"],
+    "B": ["Koen", "Nicolas", "Teal"]
+  },
+  "advance": 2,
+  "results": [],
+  "exclude": []
+}

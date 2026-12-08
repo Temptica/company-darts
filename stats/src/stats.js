@@ -3,6 +3,7 @@
 // leaderboard, Elo rating, head-to-head and records.
 
 import { extras } from './extras.js';
+import { tournaments } from './tournament.js';
 
 const DAY = 24 * 3600 * 1000;
 const round = (v, d = 1) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
@@ -683,6 +684,7 @@ export function computeStats(normalized, cfg = {}, { now = Date.now() } = {}) {
     leaderboard,
     activity,
     office: ex.office,
+    tournaments: tournaments(cfg.tournaments ?? [], { matches, resolve, x01Lines, now }),
     fun,
     records,
     players,
