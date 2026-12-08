@@ -5,8 +5,8 @@
   "from": "2027-06-01",
   "to": "2027-06-30",
   "groups": {
-    "A": ["Jan VH", "Kenneth", "Cedric"],
-    "B": ["Koen", "Nicolas", "Teal"]
+    "A": ["Player One", "Player Two", "Player Three"],
+    "B": ["Player Four", "Player Five", "Player Six"]
   },
   "advance": 2,
   "results": [],

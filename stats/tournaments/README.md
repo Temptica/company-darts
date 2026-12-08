@@ -12,7 +12,7 @@ Files starting with `_` (like `_example.json`) are skipped. Copy it, e.g. to `op
 | `groups` | Group name → player names. Use the names from `players.json` (name or alias) or the name shown on the site |
 | `advance` | How many per group go through to the knockout (default 2) |
 | `knockout` | Optional: your own first knockout round, e.g. `[["A1","B2"],["B1","A2"]]`. Default: group winners against runners-up of another group, players from the same group in opposite halves |
-| `results` | Optional: results played elsewhere or walkovers: `{ "players": ["Jan VH", "Koen"], "winner": "Koen", "legs": [1, 3], "date": "2027-06-05", "stage": "group" }` (`stage` is `group` or `knockout`) |
+| `results` | Optional: results played elsewhere or walkovers: `{ "players": ["Player One", "Player Four"], "winner": "Player Four", "legs": [1, 3], "date": "2027-06-05", "stage": "group" }` (`stage` is `group` or `knockout`) |
 | `exclude` | Optional: match ids that shouldn't count (see the match id in the laptop's `data/matches/`) |
 
 **How board matches are assigned.** A match counts when it's the tournament's game, inside the dates, and between exactly

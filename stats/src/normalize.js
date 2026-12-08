@@ -23,7 +23,7 @@ export function gameType(variant) {
   return 'other';
 }
 
-const pick = (obj, ...keys) => {
+export const pick = (obj, ...keys) => {
   for (const k of keys) {
     const v = k.split('.').reduce((o, part) => (o == null ? undefined : o[part]), obj);
     if (v !== undefined && v !== null) return v;
@@ -31,7 +31,7 @@ const pick = (obj, ...keys) => {
   return undefined;
 };
 
-function dartFromRaw(t) {
+export function dartFromRaw(t) {
   // Bounce-outs: Autodarts may flag them in the segment name/bed or a separate field.
   // We look for "bounce" anywhere on the dart; check with `npm run probe` how it is really marked.
   if (/bounce/i.test(JSON.stringify(t))) return { n: 0, m: 0, b: 1 };

@@ -31,6 +31,8 @@ for (const raw of loadAllMatches(dataDir)) {
 }
 
 const stats = computeStats(normalized, { ...players, tournaments: tournamentList });
+// The site listens to this database for live scores (see LIVE.md). Public: it's in every visitor's browser anyway.
+if (process.env.FIREBASE_DB_URL) stats.live = { url: process.env.FIREBASE_DB_URL.replace(/\/$/, '') };
 fs.mkdirSync(config.siteDir, { recursive: true });
 fs.writeFileSync(path.join(config.siteDir, 'stats.json'), JSON.stringify(stats));
 console.log(`stats.json: ${stats.totals.matches} matches, ${stats.totals.players} players (from ${dataDir})`);

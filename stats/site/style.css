@@ -240,3 +240,23 @@ table.cmp tr.grp td { font-weight: 600; background: var(--grid); }
 .tie .side.win { font-weight: 700; }
 .tie.done .side:not(.win) { color: var(--text-2); }
 .tie .lg { font-variant-numeric: tabular-nums; }
+
+/* ---- live scores */
+.live.on { background: var(--critical); color: #fff; border-color: var(--critical); font-weight: 700; }
+.live.on .live-dot { background: #fff; }
+.live-card { padding: 12px 16px 14px; margin-bottom: 18px; border-color: var(--critical); }
+.live-head { display: flex; align-items: center; gap: 10px; justify-content: space-between; flex-wrap: wrap; margin-bottom: 8px; }
+.live-badge { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: .75rem; letter-spacing: .06em; color: #fff; background: var(--critical); padding: 2px 8px; border-radius: 6px; margin-right: 6px; }
+.live-badge .live-dot { background: #fff; }
+.live-badge.done { background: var(--text-2); }
+.lp-head, .lp { display: grid; grid-template-columns: 1fr 60px 90px 90px; align-items: center; gap: 8px; }
+.lp-head span:nth-child(n+2), .lp > span:nth-child(n+2) { text-align: right; }
+.lp { padding: 6px 0; border-top: 1px solid var(--border); }
+.lp.turn { background: color-mix(in srgb, var(--accent) 10%, transparent); margin: 0 -16px; padding: 6px 16px; }
+.lp-name { font-weight: 600; }
+.lp .arrow { color: var(--accent); margin-right: 6px; font-size: .8em; }
+.lp-score { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lp-legs { font-variant-numeric: tabular-nums; font-weight: 600; }
+.lp.won .lp-name { color: var(--text); }
+.lt { margin-top: 8px; }
+.lt .dart { display: inline-block; padding: 1px 7px; margin: 0 2px; border-radius: 5px; background: var(--grid); color: var(--text); font-weight: 600; }

@@ -7,10 +7,13 @@ import { config, requireCredentials, ROOT } from './config.js';
 import { AutodartsClient, subscribeMatch, extractMatchList } from './autodarts.js';
 import { fetchAndStore, hasMatch } from './store.js';
 import { startAutoUpdate } from './selfupdate.js';
+import { LivePublisher } from './live.js';
 
 requireCredentials();
 const client = new AutodartsClient();
 const log = (...a) => console.log(new Date().toISOString(), ...a);
+// Live scores to Firebase, when FIREBASE_* is set in .env (see LIVE.md).
+const live = LivePublisher.fromEnv(process.env, { playersFile: config.playersFile, dataDir: config.dataDir, log });
 
 // ---- publishing: one run at a time; matches stored during a run trigger one more run.
 let publishing = false;
@@ -61,6 +64,7 @@ function handle(msg, ws) {
     }
     if (data.event === 'finish' && data.id) store(data.id, 'board finish event');
   } else if (channel === 'autodarts.matches') {
+    live?.update(data);
     // Match state: finished flag or a winner means the match is over.
     if (data.id && (data.finished === true || (data.winner ?? -1) >= 0)) store(data.id, 'match state');
   }
@@ -93,6 +97,7 @@ async function poll() {
   }
 }
 
+live?.clear();
 connect();
 poll();
 publish(); // catch up on anything stored while the service was down (no-op if unchanged)

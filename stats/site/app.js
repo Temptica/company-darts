@@ -281,6 +281,7 @@
       .slice(0, 5);
     const goto = (g, text) => `<a href="#/" class="goto" data-goto="${g}">${text} →</a>`;
     app.innerHTML = `
+      <div id="live">${liveSection()}</div>
       ${recapSection()}
       <div class="section-head"><h2>Latest achievements</h2>${goto('fun', 'All achievements')}</div>
       ${achievementList(feed, 3)}
@@ -1051,6 +1052,71 @@
     app.querySelectorAll('#t-pick button').forEach((b) => b.addEventListener('click', () => { tournamentId = b.dataset.t; renderTournament(); }));
   }
 
+  // ------------------------------------------------------------ live scores (Firebase, see LIVE.md)
+
+  let LIVE = null; // latest live object from the laptop, or null
+  const LIVE_STALE = 10 * 60 * 1000; // a match with no update for 10 minutes is over (laptop restarted, …)
+  const LIVE_FINISHED_SHOW = 3 * 60 * 1000; // show the final score for 3 minutes
+
+  function liveState() {
+    if (!LIVE?.players?.length) return null;
+    const age = Date.now() - Date.parse(LIVE.updatedAt);
+    if (LIVE.status === 'finished') return age < LIVE_FINISHED_SHOW ? 'finished' : null;
+    return age < LIVE_STALE ? 'playing' : null;
+  }
+
+  function liveSection() {
+    const st = liveState();
+    if (!st) return '';
+    const L = LIVE;
+    const head = st === 'playing'
+      ? `<span class="live-badge"><span class="live-dot"></span>LIVE</span> ${esc(L.variant)}${L.leg != null ? ` · leg ${esc(L.leg)}` : ''}${L.round != null ? ` · round ${esc(L.round)}` : ''}`
+      : `<span class="live-badge done">FINISHED</span> ${esc(L.variant)}`;
+    const rows = L.players.map((p, i) => `<div class="lp ${i === L.current ? 'turn' : ''} ${i === L.winner ? 'won' : ''}">
+        <span class="lp-name">${i === L.current ? '<span class="arrow" aria-label="to throw">▶</span>' : ''}${esc(p.name)}${i === L.winner ? ' 🏆' : ''}</span>
+        <span class="lp-legs" title="Legs">${p.sets != null && p.sets !== 0 ? `<span class="muted small">sets ${p.sets} · </span>` : ''}${p.legs ?? ''}</span>
+        <span class="lp-score">${p.score ?? ''}</span>
+        <span class="lp-avg muted small">${p.avg != null ? `avg ${p.avg.toFixed(2)}` : ''}</span>
+      </div>`).join('');
+    const lt = L.lastTurn;
+    const lastTurn = lt?.darts?.length ? `<div class="lt muted small">Last turn${lt.player != null && L.players[lt.player] ? ` (${esc(L.players[lt.player].name)})` : ''}:
+      ${lt.darts.map((d) => `<span class="dart">${esc(d)}</span>`).join('')}${lt.points != null ? ` = <b>${esc(lt.points)}</b>` : ''}</div>` : '';
+    return `<div class="card live-card">
+      <div class="live-head">${head}<a class="goto" href="https://play.autodarts.com/boards/3ef8d26a-5855-4726-8cec-e5782310ca8e/follow" target="_blank" rel="noopener">Watch on Autodarts →</a></div>
+      <div class="lp-head muted small"><span>Player</span><span>Legs</span><span>Left</span><span></span></div>
+      ${rows}${lastTurn}</div>`;
+  }
+
+  function paintLive() {
+    const st = liveState();
+    const btn = document.querySelector('header .live');
+    if (btn) {
+      btn.classList.toggle('on', st === 'playing');
+      btn.lastChild.textContent = st === 'playing' ? 'LIVE now' : 'Watch live';
+    }
+    const box = document.getElementById('live');
+    if (box) box.innerHTML = liveSection();
+  }
+
+  /** Firebase Realtime Database REST streaming: plain EventSource, no SDK. */
+  function startLive(url) {
+    const es = new EventSource(`${url}/live.json`);
+    const apply = (e, merge) => {
+      const { path, data } = JSON.parse(e.data);
+      if (path === '/') LIVE = merge && LIVE && data ? { ...LIVE, ...data } : data;
+      else if (LIVE) {
+        const keys = path.split('/').filter(Boolean);
+        let o = LIVE;
+        keys.slice(0, -1).forEach((k) => { o = o[k] ??= {}; });
+        o[keys[keys.length - 1]] = merge ? { ...o[keys[keys.length - 1]], ...data } : data;
+      }
+      paintLive();
+    };
+    es.addEventListener('put', (e) => apply(e, false));
+    es.addEventListener('patch', (e) => apply(e, true));
+    setInterval(paintLive, 30 * 1000); // let "finished" / stale states expire on screen
+  }
+
   // ------------------------------------------------------------ routing & controls
 
   function route() {
@@ -1124,6 +1190,7 @@
         .sort((a, b) => a.localeCompare(b)).map((n) => `<option value="${esc(n)}">`).join('');
       document.getElementById('foot').textContent = `Updated ${new Date(S.generatedAt).toLocaleString()} · data from the office Autodarts board`;
       route();
+      if (S.live?.url) startLive(S.live.url);
     })
     .catch(() => { app.innerHTML = '<p>Could not load stats.json.</p>'; });
 })();

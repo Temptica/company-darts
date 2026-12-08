@@ -110,6 +110,10 @@ journalctl -u teal-darts-collector -f
 You should see `subscribed to board …`. After a game you should see
 `stored match …` and then `Published.`. The service starts automatically after a reboot.
 
+## 8. Optional: live scores on the site
+
+See [LIVE.md](LIVE.md): a free Firebase database, about 10 minutes, then four lines in `.env`.
+
 ## Updating the code later
 
 **This happens automatically.** Every 10 minutes the collector checks GitHub for new commits. If
