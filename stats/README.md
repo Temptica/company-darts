@@ -36,7 +36,7 @@ The **Office** tab has this month's table, **monthly champions** (best X01 avera
 players and **when do we play** (matches per weekday and hour, time zone from `timeZone` in players.json, default Europe/Brussels).
 
 **Match pages**: click any match (recent matches, a player's results, achievements, records, tournament fixtures)
-for its stats side by side, rating change, highlights and a throw-by-throw scoresheet per leg. Each match is a small
+for its stats side by side, rating change, highlights, a throw-by-throw scoresheet per leg and a **View on Autodarts** link to the match on play.autodarts.com. Each match is a small
 `matches/<id>.json` built next to `stats.json`, loaded only when the page opens.
 
 **Live scores**: a scoreboard on Home while a match is being played, through a free Firebase database. Setup: [LIVE.md](LIVE.md).

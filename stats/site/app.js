@@ -1237,6 +1237,10 @@
 
   const matchCache = new Map();
   let navigated = false; // moved within the site, so ← Back can use the browser history
+  // Autodarts logo, for links to their site.
+  const AUTODARTS_LOGO = `<svg class="ad-logo" viewBox="0 0 401 347" aria-hidden="true" focusable="false"><path fill="url(#ad-logo-grad)" d="M150.952 235.572C157.442 229.082 184.368 228.487 199.833 228.714C209.372 228.855 241.012 229.759 246.827 235.572H246.832V235.6L247.086 235.854L338.501 345.278C339.064 345.928 338.587 346.913 337.738 346.913H277.905C277.596 346.913 277.309 346.772 277.114 346.545L203.732 256.711C203.45 256.457 201.441 255.58 198.199 255.58C194.956 255.58 192.954 256.457 192.613 256.766L121.687 346.518C121.487 346.772 121.205 346.913 120.897 346.913H62.558C61.7135 346.913 61.232 345.928 61.7679 345.278L150.952 235.572ZM260.679 0.75989C260.961 -0.0575191 262.064 -0.144288 262.487 0.591921L292.406 52.4083C292.546 52.6626 292.574 52.9707 292.46 53.2521L251.341 161.719C251.287 162.114 251.541 164.263 253.149 167.083C254.756 169.903 256.51 171.203 256.959 171.344L370.162 187.881C370.476 187.913 370.758 188.109 370.899 188.363L400.082 238.886C400.51 239.617 399.914 240.521 399.07 240.38L259.477 217.995C250.615 215.597 236.617 192.591 229.081 179.074C224.435 170.738 209.442 143.002 211.513 134.982L211.623 134.652L260.679 0.75989ZM137.721 0.505007C138.149 -0.230797 139.22 -0.144249 139.529 0.645632L189.938 132.731C192.309 141.592 179.355 165.216 171.424 178.511C166.542 186.721 149.951 213.636 141.992 215.79V215.765L141.651 215.852L1.18103 240.32C0.331408 240.461 -0.285614 239.562 0.136108 238.826L30.056 187.01C30.1967 186.756 30.4508 186.583 30.7592 186.528L145.235 167.901C145.571 167.786 147.325 166.488 148.959 163.668C150.594 160.848 150.821 158.671 150.735 158.222L108.484 51.9044C108.37 51.623 108.397 51.2819 108.537 51.0275L137.721 0.505007ZM141.992 215.792H141.987C141.988 215.792 141.99 215.791 141.992 215.79V215.792ZM211.513 134.982L211.51 134.993V134.94L211.526 134.934C211.521 134.95 211.517 134.966 211.513 134.982Z"/>
+    <defs><linearGradient id="ad-logo-grad" x1="0" y1="347" x2="400" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#0075C9"/><stop offset=".4" stop-color="#00B8F0"/><stop offset=".8" stop-color="#28E685"/></linearGradient></defs></svg>`;
+
   function renderMatch(id) {
     const back = `<a class="back" href="#/" data-back>← Back</a>`;
     const M = matchCache.get(id);
@@ -1282,9 +1286,15 @@
 
     const legs = M.legs.map((leg, li) => legCard(M, type, leg, li)).join('');
 
+    // Matches from Autodarts have a UUID as id; their own match page uses the same one.
+    const onAutodarts = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(M.id ?? '')
+      ? `<div class="chips"><a class="chip link ext" href="https://play.autodarts.com/history/matches/${encodeURIComponent(M.id)}" target="_blank" rel="noopener"
+          title="Open this match on Autodarts (opens in a new tab)">${AUTODARTS_LOGO}View on Autodarts ↗</a></div>` : '';
+
     app.innerHTML = `${back}
       <h1 class="match-title">${title}</h1>
       <div class="muted">${esc(when)}${M.legs.length > 1 ? ` · ${M.legs.length} legs` : ''}</div>
+      ${onAutodarts}
       ${head}
       <h2>Stats</h2>${statTable}
       ${ach}
