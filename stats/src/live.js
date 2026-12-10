@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pick, dartFromRaw, gameType } from './normalize.js';
 import { segName, makeResolver } from './stats.js';
+import { FirebaseDb } from './firebase.js';
 
 /** Autodarts match state → what the site shows. Names go through the same privacy rules as the stats. */
 export function liveFromState(state, resolveName) {
@@ -50,11 +51,8 @@ export function liveFromState(state, resolveName) {
 }
 
 export class LivePublisher {
-  constructor({ dbUrl, apiKey, email, password, playersFile, dataDir, log }) {
-    Object.assign(this, { dbUrl: dbUrl.replace(/\/$/, ''), apiKey, email, password, log });
-    this.token = null;
-    this.tokenExpires = 0;
-    this.refreshToken = null;
+  constructor({ db, playersFile, dataDir, log }) {
+    Object.assign(this, { db, log });
     this.pending = null;
     this.timer = null;
     this.lastId = null;
@@ -66,40 +64,12 @@ export class LivePublisher {
   }
 
   static fromEnv(env, extra) {
-    const { FIREBASE_DB_URL: dbUrl, FIREBASE_API_KEY: apiKey, FIREBASE_EMAIL: email, FIREBASE_PASSWORD: password } = env;
-    if (!dbUrl || !apiKey || !email || !password) return null;
-    return new LivePublisher({ dbUrl, apiKey, email, password, ...extra });
+    const db = FirebaseDb.fromEnv(env);
+    return db ? new LivePublisher({ db, ...extra }) : null;
   }
 
-  async #auth() {
-    if (this.token && Date.now() < this.tokenExpires - 60_000) return this.token;
-    const refresh = this.refreshToken;
-    const res = refresh
-      ? await fetch(`https://securetoken.googleapis.com/v1/token?key=${this.apiKey}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refresh }),
-      })
-      : await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${this.apiKey}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: this.email, password: this.password, returnSecureToken: true }),
-      });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      this.refreshToken = null;
-      throw new Error(`Firebase sign-in failed (HTTP ${res.status}): ${body.error?.message ?? res.statusText}`);
-    }
-    this.token = body.idToken ?? body.id_token;
-    this.refreshToken = body.refreshToken ?? body.refresh_token;
-    this.tokenExpires = Date.now() + Number(body.expiresIn ?? body.expires_in ?? 3600) * 1000;
-    return this.token;
-  }
-
-  async write(value) {
-    const token = await this.#auth();
-    const res = await fetch(`${this.dbUrl}/live.json?auth=${encodeURIComponent(token)}`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value),
-    });
-    if (!res.ok) throw new Error(`Firebase write failed (HTTP ${res.status}): ${(await res.text()).slice(0, 200)}`);
+  write(value) {
+    return this.db.put('live', value);
   }
 
   /** Called for every match-state message; writes at most every 300 ms (the latest state wins). */

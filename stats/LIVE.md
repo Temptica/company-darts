@@ -29,6 +29,23 @@ second, and the "Watch live" button turns red ("LIVE now") while a match is on.
        "live": {
          ".read": true,
          ".write": "auth != null && auth.uid === 'PASTE-THE-UID-HERE'"
+       },
+       "lobby": {
+         ".read": true,
+         ".write": "auth != null && auth.uid === 'PASTE-THE-UID-HERE'"
+       },
+       "joinResult": {
+         ".read": true,
+         ".write": "auth != null && auth.uid === 'PASTE-THE-UID-HERE'"
+       },
+       "join": {
+         ".read": "auth != null && auth.uid === 'PASTE-THE-UID-HERE'",
+         ".write": "auth != null && auth.uid === 'PASTE-THE-UID-HERE'",
+         "$req": {
+           ".write": "!data.exists() && newData.exists() && root.child('lobby/id').exists()",
+           ".validate": "newData.hasChildren(['name', 'lobbyId', 'at']) && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 24 && newData.child('lobbyId').val() === root.child('lobby/id').val() && newData.child('at').val() === now",
+           "$other": { ".validate": "$other === 'name' || $other === 'lobbyId' || $other === 'at'" }
+         }
        }
      }
    }
@@ -50,6 +67,29 @@ second, and the "Watch live" button turns red ("LIVE now") while a match is on.
    The collector republishes the site on startup, so the site now knows where to listen.
 
 Start a game: the scoreboard should appear on the site's Home page.
+
+## Join a game from the site
+
+While a game is waiting on the board (a lobby is open), Home shows **"A game is waiting on the board"**, and
+`#/join` (the **🎯 Join a game** button in the header) shows the same thing in big. Anyone types a name and taps **Join**;
+the laptop adds that name to the lobby, playing on the office board, with the office account. People who want the
+match on their own Autodarts account use the **Join with your account** link instead (Autodarts' own lobby page).
+
+Tip: print a QR code of `https://<your-pages-site>/#/join` and stick it next to the board.
+
+- It uses the same Firebase setup. Already set up live scores before this existed? Replace the rules with the
+  ones in step 4 (they add `lobby`, `join` and `joinResult`; put your UID in all of them) and **Publish**.
+- Anyone can *ask*, but only while a game is open, only for that game, with a name of 1–24 characters. The laptop
+  adds at most 20 names per game and skips names already in it. A silly name can be removed on the board.
+- Names follow the same rules as the stats: people not in `players.json` show as "Visitor" in the list on the site.
+- To turn only this off: add `JOIN=off` to `.env` and restart the collector.
+
+**Not tested against Autodarts yet.** Autodarts doesn't document lobbies. The laptop looks for the open lobby in
+`GET /bs/v0/boards/<board>` (every 10 s) and in the board's websocket messages, reads it with `GET /gs/v0/lobbies/<id>`
+and adds names with `POST /gs/v0/lobbies/<id>/players` (what community tools use). The first answers are saved to
+`data/probe/board.json` and `data/probe/lobby.json`. If the join card never shows while a game is open, or joining
+says "Autodarts refused it", check `journalctl -u teal-darts-collector` for `join:` lines and share those two files
+privately so `src/join.js` can be adjusted.
 
 ## If something's off
 

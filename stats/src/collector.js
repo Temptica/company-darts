@@ -8,12 +8,17 @@ import { AutodartsClient, subscribeMatch, extractMatchList } from './autodarts.j
 import { fetchAndStore, hasMatch } from './store.js';
 import { startAutoUpdate } from './selfupdate.js';
 import { LivePublisher } from './live.js';
+import { JoinService } from './join.js';
 
 requireCredentials();
 const client = new AutodartsClient();
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 // Live scores to Firebase, when FIREBASE_* is set in .env (see LIVE.md).
 const live = LivePublisher.fromEnv(process.env, { playersFile: config.playersFile, dataDir: config.dataDir, log });
+// "Join the game" from the site (needs Firebase too; JOIN=off turns it off). See LIVE.md.
+const join = live && process.env.JOIN !== 'off'
+  ? new JoinService({ client, db: live.db, boardId: config.boardId, playersFile: config.playersFile, dataDir: config.dataDir, log })
+  : null;
 
 // ---- publishing: one run at a time; matches stored during a run trigger one more run.
 let publishing = false;
@@ -57,6 +62,7 @@ function handle(msg, ws) {
   const { channel, data } = msg ?? {};
   if (!data) return;
   if (channel === 'autodarts.boards') {
+    join?.seen(data);
     // Board events: a match starts/finishes on this board.
     if (data.event === 'start' && data.id) {
       log(`match started ${data.id}`);
@@ -98,6 +104,7 @@ async function poll() {
 }
 
 live?.clear();
+join?.start();
 connect();
 poll();
 publish(); // catch up on anything stored while the service was down (no-op if unchanged)

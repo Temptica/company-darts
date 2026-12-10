@@ -284,6 +284,7 @@
     const goto = (g, text) => `<a href="#/" class="goto" data-goto="${g}">${text} →</a>`;
     app.innerHTML = `
       <div id="live">${liveSection()}</div>
+      <div class="join-box"></div>
       ${recapSection()}
       <div class="section-head"><h2>Latest achievements</h2>${goto('fun', 'All achievements')}</div>
       ${achievementList(feed, 3)}
@@ -1205,23 +1206,123 @@
     if (box) box.innerHTML = liveSection();
   }
 
-  /** Firebase Realtime Database REST streaming: plain EventSource, no SDK. */
-  function startLive(url) {
-    const es = new EventSource(`${url}/live.json`);
+  /** Firebase Realtime Database REST streaming: plain EventSource, no SDK. onChange gets the whole value. */
+  function firebaseStream(url, onChange) {
+    let val = null;
+    const es = new EventSource(url);
     const apply = (e, merge) => {
       const { path, data } = JSON.parse(e.data);
-      if (path === '/') LIVE = merge && LIVE && data ? { ...LIVE, ...data } : data;
-      else if (LIVE) {
+      if (path === '/') val = merge && val && data ? { ...val, ...data } : data;
+      else if (val) {
         const keys = path.split('/').filter(Boolean);
-        let o = LIVE;
+        let o = val;
         keys.slice(0, -1).forEach((k) => { o = o[k] ??= {}; });
         o[keys[keys.length - 1]] = merge ? { ...o[keys[keys.length - 1]], ...data } : data;
       }
-      paintLive();
+      onChange(val);
     };
     es.addEventListener('put', (e) => apply(e, false));
     es.addEventListener('patch', (e) => apply(e, true));
-    setInterval(paintLive, 30 * 1000); // let "finished" / stale states expire on screen
+  }
+
+  function startLive(url) {
+    firebaseStream(`${url}/live.json`, (v) => { LIVE = v; paintLive(); });
+    firebaseStream(`${url}/lobby.json`, (v) => { LOBBY = v; lobbyLoaded = true; paintJoin(); });
+    setInterval(() => { paintLive(); paintJoin(); }, 30 * 1000); // let "finished" / stale states expire on screen
+  }
+
+  // ------------------------------------------------------------ join the game (Firebase, see LIVE.md)
+  // The laptop publishes the lobby that's open on the board to /lobby. Asking to join writes /join/<key>;
+  // the laptop adds the name to the lobby and answers in /joinResult/<key>.
+
+  let LOBBY = null;
+  let lobbyLoaded = false;
+  let joinMsg = null; // { ok, message } | { pending: true }
+  const LOBBY_STALE = 3 * 60 * 1000; // the laptop refreshes it every minute
+  const lobbyNow = () => (LOBBY?.id && Date.now() - Number(LOBBY.updatedAt ?? 0) < LOBBY_STALE ? LOBBY : null);
+  const myName = () => localStorage.getItem('joinName') || '';
+
+  function joinStatus() {
+    if (!joinMsg) return '';
+    if (joinMsg.pending) return '<div class="join-msg muted">Adding you… (a few seconds)</div>';
+    return `<div class="join-msg ${joinMsg.ok ? 'good' : 'bad'}">${esc(joinMsg.message)}</div>`;
+  }
+
+  function joinPlayers(L) {
+    const list = Object.values(L.players ?? {}); // Firebase may hand arrays back as objects
+    return list.length
+      ? `In the game: ${list.map((n) => `<span class="chip">${esc(n)}</span>`).join(' ')}`
+      : 'Nobody in the game yet.';
+  }
+
+  function paintJoin() {
+    const L = lobbyNow();
+    document.querySelectorAll('.join-box').forEach((box) => {
+      const big = box.classList.contains('big');
+      if (!L) {
+        box.dataset.lobby = '';
+        box.innerHTML = !big ? ''
+          : !S?.live?.url ? '<p class="muted">Joining from the site isn\'t set up yet (see LIVE.md).</p>'
+          : !lobbyLoaded ? '<p class="muted">Checking the board…</p>'
+          : '<div class="card join-card"><b>No game open on the board right now.</b><p class="muted">Start a new game on the board; this page updates by itself.</p></div>';
+        return;
+      }
+      if (box.dataset.lobby === L.id) { // same game: update the list, keep what's being typed
+        box.querySelector('.join-players').innerHTML = joinPlayers(L);
+        box.querySelector('.join-status').innerHTML = joinStatus();
+        return;
+      }
+      box.dataset.lobby = L.id;
+      box.innerHTML = `<div class="card join-card">
+        <div class="join-head"><b>🎯 A game is waiting on the board${L.variant ? ` · ${esc(L.variant)}` : ''}</b></div>
+        <div class="join-players muted small">${joinPlayers(L)}</div>
+        <form class="join-form">
+          <input name="name" maxlength="24" required autocomplete="nickname" list="player-names" placeholder="Your name" value="${esc(myName())}" aria-label="Your name">
+          <button type="submit">Join</button>
+        </form>
+        <div class="join-status">${joinStatus()}</div>
+        <div class="muted small">Adds your name to the game on the board. Your own Autodarts account instead?
+          <a href="${esc(L.url)}" target="_blank" rel="noopener">Join with your account →</a></div>
+      </div>`;
+    });
+  }
+
+  async function sendJoin(name) {
+    const L = lobbyNow();
+    if (!L || !S.live?.url) return;
+    localStorage.setItem('joinName', name);
+    joinMsg = { pending: true };
+    paintJoin();
+    try {
+      const r = await fetch(`${S.live.url}/join.json`, {
+        method: 'POST',
+        body: JSON.stringify({ name, lobbyId: L.id, at: { '.sv': 'timestamp' } }),
+      });
+      if (!r.ok) throw new Error('refused');
+      const { name: key } = await r.json();
+      for (let i = 0; i < 20; i++) {
+        await new Promise((res) => setTimeout(res, 1000));
+        const res = await fetch(`${S.live.url}/joinResult/${key}.json`).then((x) => x.json());
+        if (res) { joinMsg = res; paintJoin(); return; }
+      }
+      joinMsg = { ok: false, message: 'No answer from the board laptop. Add your name on the board instead.' };
+    } catch {
+      joinMsg = { ok: false, message: 'That game has just started or closed.' };
+    }
+    paintJoin();
+  }
+
+  app.addEventListener('submit', (e) => {
+    const f = e.target.closest('.join-form');
+    if (!f) return;
+    e.preventDefault();
+    const name = f.elements.name.value.replace(/\s+/g, ' ').trim();
+    if (name) sendJoin(name);
+  });
+
+  function renderJoin() {
+    app.innerHTML = `<a class="back" href="#/">← Home</a><h1>Join the game</h1><div class="join-box big"></div>`;
+    paintJoin();
   }
 
   // ------------------------------------------------------------ match page
@@ -1368,7 +1469,13 @@
 
   function route() {
     if (!S) return;
+    route2();
+    paintJoin(); // fills the join box on Home / the join page
+  }
+
+  function route2() {
     const m = location.hash.match(/^#\/player\/(.+)$/);
+    if (location.hash === '#/join') return renderJoin();
     const mt = location.hash.match(/^#\/match\/(.+)$/);
     if (mt) return renderMatch(decodeURIComponent(mt[1]));
     const c = location.hash.match(/^#\/compare(?:\/([^/]*))?(?:\/([^/]*))?$/);
@@ -1385,7 +1492,7 @@
   function setGame(g, toTop = true) {
     game = g;
     sort = { key: null, asc: false };
-    if (location.hash.startsWith('#/match/')) history.pushState(null, '', '#/'); // a match has no game tabs
+    if (location.hash.startsWith('#/match/') || location.hash === '#/join') history.pushState(null, '', '#/'); // no game tabs there
     syncControls();
     if (toTop) window.scrollTo(0, 0);
     route();
@@ -1440,6 +1547,7 @@
         .sort((a, b) => a.localeCompare(b)).map((n) => `<option value="${esc(n)}">`).join('');
       document.getElementById('foot').textContent = `Updated ${new Date(S.generatedAt).toLocaleString()} · data from the office Autodarts board`;
       route();
+      document.querySelector('.join-link').hidden = !S.live?.url;
       if (S.live?.url) startLive(S.live.url);
     })
     .catch(() => { app.innerHTML = '<p>Could not load stats.json.</p>'; });

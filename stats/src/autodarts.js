@@ -70,6 +70,36 @@ export class AutodartsClient {
     return res.json();
   }
 
+  async post(pathname, body) {
+    const res = await fetch(this.cfg.apiUrl + pathname, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${await this.accessToken()}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      const err = new Error(`POST ${pathname} -> ${res.status}: ${text.slice(0, 200)}`);
+      err.status = res.status;
+      throw err;
+    }
+    try { return JSON.parse(text); } catch { return null; }
+  }
+
+  /** Board details (board service); used to find the lobby that's open on the board. */
+  getBoard(boardId) {
+    return this.get(`/bs/v0/boards/${boardId}`);
+  }
+
+  /** Lobby details incl. its players (game service). */
+  getLobby(id) {
+    return this.get(`/gs/v0/lobbies/${id}`);
+  }
+
+  /** Adds a player by name to a lobby, playing on the given board (what the lobby's "add player" field does). */
+  addLobbyPlayer(lobbyId, name, boardId) {
+    return this.post(`/gs/v0/lobbies/${lobbyId}/players`, { name, boardId });
+  }
+
   /** Full finished match incl. legs/turns/throws (analytics service). */
   getMatch(id) {
     return this.get(`/as/v0/matches/${id}`);

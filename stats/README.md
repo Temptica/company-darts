@@ -41,6 +41,9 @@ for its stats side by side, rating change, highlights, a throw-by-throw scoreshe
 
 **Live scores**: a scoreboard on Home while a match is being played, through a free Firebase database. Setup: [LIVE.md](LIVE.md).
 
+**Join a game**: while a game is waiting on the board, anyone can add their name to it from the site (Home or `#/join`);
+the laptop puts it in the lobby on the board. Same Firebase setup, see [LIVE.md](LIVE.md#join-a-game-from-the-site).
+
 **Tournaments** (groups, then knockout) are set up with one JSON file in `tournaments/`; see [tournaments/README.md](tournaments/README.md).
 
 Dart positions: Autodarts' units and orientation aren't documented, so `src/extras.js` calibrates them from the data
@@ -180,6 +183,7 @@ and connects to `wss://play.ws.autodarts.com/ms/v0/subscribe?code=…`.
 | `src/stats.js` | All stats calculations per game type (X01, Cricket, Bermuda); pure and unit-tested |
 | `src/build.js` | Writes `site/stats.json` and `site/matches/<id>.json` |
 | `src/matchdetail.js` | Per-match detail for the match page |
+| `src/live.js`, `src/join.js`, `src/firebase.js` | Live scores and "join a game" through Firebase |
 | `site/` | Static website (plain HTML/JS/CSS) |
 | `publish.sh` | Build + force-push `site/` to `gh-pages` if anything changed |
 | `deploy/` | systemd unit template, `install-service.sh` (install once), `update.sh` (pull + restart) |
