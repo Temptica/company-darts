@@ -124,12 +124,29 @@ export function normalizeMatch(stored) {
         turns.push({ p, darts, pts: Number(t.points ?? 0), before, bust: false, out: false });
         continue;
       }
-      const r = scoreTurn(before, darts, outMode);
+      let r = scoreTurn(before, darts, outMode);
+      // Autodarts' own points for the turn win over our replay: a dart corrected on the board can leave the
+      // throws list and the score out of step, and then every later "remaining" would be off.
+      const given = Number(t.points);
+      if (t.points != null && Number.isFinite(given) && given >= 0 && given <= before) {
+        const bust = t.busted === true || t.bust === true || (given === 0 && r.bust && t.busted !== false);
+        const pts = bust ? 0 : given;
+        r = { pts, bust, out: !bust && pts === before && pts > 0, used: darts.length };
+      }
       remaining[p] = before - r.pts;
       turns.push({ p, darts: darts.slice(0, r.used), pts: r.pts, before, bust: r.bust, out: r.out });
       if (r.out) legWinner = p;
     }
     const declared = playerIndex(pick(g, 'winnerPlayerId', 'winner'));
+    // Safety net: Autodarts says who won the leg. If our replay doesn't end with that player checking out,
+    // their last turn was the checkout (the score drifted somewhere, e.g. a corrected dart without points).
+    if (type === 'x01' && declared >= 0 && legWinner < 0) {
+      const last = turns.findLast((x) => x.p === declared);
+      if (last && last.darts.length) {
+        Object.assign(last, { pts: last.before, bust: false, out: true });
+        legWinner = declared;
+      }
+    }
     return { winner: legWinner >= 0 ? legWinner : declared, turns };
   });
 
