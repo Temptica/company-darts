@@ -48,3 +48,38 @@ test('declared leg winner without a checkout in the replay gets their last turn 
   assert.equal(last.pts, 20);
   assert.equal(m.legs[0].winner, 0);
 });
+
+// Double in: nothing counts until a double. The real case: "Miss T3 S3" scored 0, then D3 opened.
+test('double in: darts only count after the opening double', () => {
+  const m = normalizeMatch({
+    match: {
+      id: 'di', finishedAt: '2026-12-20T12:00:00Z', variant: 'X01', settings: { baseScore: 101, inMode: 'Double', outMode: 'Double' },
+      players: [{ id: 'a', name: 'Ann' }, { id: 'b', name: 'Bob' }], winner: 0,
+      games: [{ winner: 0, turns: [
+        t('a', ['Miss', 'T3', 'S3']), // not open: 0
+        t('b', ['S20', 'S20', 'S20']), // not open: 0
+        t('a', ['Miss', 'D3', 'S20']), // opens with D3: 26 -> 75 left
+        t('b', ['D10', 'S20', 'S20']), // opens: 60 -> 41 left
+        t('a', ['T20', 'S15']), // 75 -> 0? no: 60 + 15 = 75 but S15 isn't a double -> bust
+        t('b', ['S1', 'D20']), // 41 -> 0, checkout
+      ] }],
+    },
+  });
+  const [a1, b1, a2, b2, a3, b3] = m.legs[0].turns;
+  assert.equal(m.inMode, 'Double');
+  assert.equal(a1.pts, 0); assert.equal(a1.bust, false);
+  assert.equal(b1.pts, 0);
+  assert.equal(a2.pts, 26);
+  assert.equal(b2.pts, 60);
+  assert.equal(a3.bust, true);
+  assert.equal(b3.out, true);
+  assert.equal(m.legs[0].winner, 1);
+});
+
+test('double in: a bust in the opening turn undoes the opening', async () => {
+  const { scoreTurn } = await import('../src/normalize.js');
+  const r = scoreTurn(4, [{ n: 5, m: 2 }], 'Double', 'Double', false); // opens with D5 = 10 > 4: bust
+  assert.equal(r.bust, true);
+  assert.equal(r.open, false);
+  assert.equal(scoreTurn(501, [{ n: 20, m: 3 }], 'Double', 'Master', false).pts, 60); // master in: treble opens
+});

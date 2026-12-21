@@ -1384,7 +1384,7 @@
     const type = MATCH_ROWS[M.type] ? M.type : 'other';
     const G = GAMES[type];
     const ps = M.players;
-    const title = type === 'x01' ? `${esc(M.variant)}${M.outMode ? ` · ${esc(M.outMode)} out` : ''}` : `${esc(M.variant ?? G?.label ?? 'Match')}${M.cutthroat ? ' · Cut-throat' : ''}`;
+    const title = type === 'x01' ? `${esc(M.variant)}${M.inMode && M.inMode !== 'Straight' ? ` · ${esc(M.inMode)} in` : ''}${M.outMode ? ` · ${esc(M.outMode)} out` : ''}` : `${esc(M.variant ?? G?.label ?? 'Match')}${M.cutthroat ? ' · Cut-throat' : ''}`;
     const when = M.date ? new Date(M.date).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
     const big = (s) => (type === 'bermuda' || type === 'other' ? s.score : s.legs);
 

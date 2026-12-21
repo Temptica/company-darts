@@ -7,7 +7,7 @@
 //   id, finishedAt (ISO), variant (Autodarts name, e.g. 'X01', 'Cricket', 'Bermuda'),
 //   type ('x01' | 'cricket' | 'bermuda' | 'other'),
 //   cutthroat: boolean,                         (Cricket: points go to the opponents, lowest score wins)
-//   startScore, outMode ('Double'|'Straight'|'Master'),          (X01 only)
+//   startScore, inMode/outMode ('Double'|'Straight'|'Master'),          (X01 only)
 //   players: [{ name, userId|null }],
 //   winner: playerIndex | -1,
 //   finalScores: [number per player] | null,   (points shown by Autodarts at the end, if provided)
@@ -58,22 +58,31 @@ export function dartFromRaw(t) {
 
 const isDouble = (d) => d.m === 2;
 
-/** Applies X01 rules to a turn; returns { pts, bust, out }. */
-export function scoreTurn(before, darts, outMode = 'Double') {
+/**
+ * Applies X01 rules to a turn; returns { pts, bust, out, used, open }.
+ * inMode 'Double'/'Master': darts only count once the player has opened with a double (Master: double or treble);
+ * `open` says whether the player had opened before this turn, and the result whether they have after it.
+ */
+export function scoreTurn(before, darts, outMode = 'Double', inMode = 'Straight', open = true) {
   let rem = before;
+  let opened = open || !/^(double|master)$/i.test(inMode);
   for (let i = 0; i < darts.length; i++) {
     const d = darts[i];
+    if (!opened) {
+      opened = /^master$/i.test(inMode) ? d.m >= 2 : d.m === 2;
+      if (!opened) continue; // doesn't count yet
+    }
     const v = d.n * d.m;
     const after = rem - v;
     const needsSpecial = outMode === 'Double' || outMode === 'Master';
     const okFinish = outMode === 'Double' ? isDouble(d) : outMode === 'Master' ? d.m >= 2 : true;
     if (after < 0 || (needsSpecial && after === 1) || (after === 0 && !okFinish)) {
-      return { pts: 0, bust: true, out: false, used: i + 1 };
+      return { pts: 0, bust: true, out: false, used: i + 1, open }; // a bust also undoes opening this turn
     }
     rem = after;
-    if (rem === 0) return { pts: before, bust: false, out: true, used: i + 1 };
+    if (rem === 0) return { pts: before, bust: false, out: true, used: i + 1, open: true };
   }
-  return { pts: before - rem, bust: false, out: false, used: darts.length };
+  return { pts: before - rem, bust: false, out: false, used: darts.length, open: opened };
 }
 
 function rawLegs(match) {
@@ -98,6 +107,7 @@ export function normalizeMatch(stored) {
   const cutthroat = type === 'cricket' && /cut[\s_-]*throat/i.test(JSON.stringify(settings) + variant);
   const startScore = Number(pick(settings, 'baseScore', 'startScore') ?? pick(match, 'baseScore') ?? 501);
   const outMode = String(pick(settings, 'outMode') ?? pick(match, 'outMode') ?? 'Double');
+  const inMode = String(pick(settings, 'inMode') ?? pick(match, 'inMode') ?? 'Straight');
 
   const rawPlayers = match.players ?? [];
   const players = rawPlayers.map((p) => ({
@@ -113,6 +123,7 @@ export function normalizeMatch(stored) {
 
   const legs = rawLegs(match).map((g) => {
     const remaining = players.map(() => startScore);
+    const opened = players.map(() => false); // double/master in: has the player opened this leg?
     const turns = [];
     let legWinner = -1;
     for (const t of g.turns ?? []) {
@@ -124,15 +135,16 @@ export function normalizeMatch(stored) {
         turns.push({ p, darts, pts: Number(t.points ?? 0), before, bust: false, out: false });
         continue;
       }
-      let r = scoreTurn(before, darts, outMode);
+      let r = scoreTurn(before, darts, outMode, inMode, opened[p]);
       // Autodarts' own points for the turn win over our replay: a dart corrected on the board can leave the
       // throws list and the score out of step, and then every later "remaining" would be off.
       const given = Number(t.points);
       if (t.points != null && Number.isFinite(given) && given >= 0 && given <= before) {
         const bust = t.busted === true || t.bust === true || (given === 0 && r.bust && t.busted !== false);
         const pts = bust ? 0 : given;
-        r = { pts, bust, out: !bust && pts === before && pts > 0, used: darts.length };
+        r = { pts, bust, out: !bust && pts === before && pts > 0, used: darts.length, open: pts > 0 || r.open };
       }
+      opened[p] = r.open;
       remaining[p] = before - r.pts;
       turns.push({ p, darts: darts.slice(0, r.used), pts: r.pts, before, bust: r.bust, out: r.out });
       if (r.out) legWinner = p;
@@ -175,6 +187,7 @@ export function normalizeMatch(stored) {
     finalScores,
     startScore,
     outMode,
+    inMode,
     players,
     winner,
     legs,

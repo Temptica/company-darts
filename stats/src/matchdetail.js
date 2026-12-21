@@ -81,6 +81,7 @@ export function matchDetail(m, resolve, ratings = null) {
     type: ['x01', 'cricket', 'bermuda'].includes(m.type) ? m.type : 'other',
     variant: m.type === 'x01' ? String(m.startScore) : m.variant ?? null,
     startScore: m.startScore ?? null,
+    inMode: m.inMode ?? null,
     outMode: m.outMode ?? null,
     cutthroat: m.cutthroat || undefined,
     winner: m.winner,
